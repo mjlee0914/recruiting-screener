@@ -1,0 +1,70 @@
+# SYNTHETIC — 데모용 가상 직무 정의. 실제 회사·실제 연봉 데이터가 아님.
+role_id: backend-engineer
+title: 백엔드 개발자 (경력 2~6년)
+company:
+  name: 데모커머스 (가상)
+  size: 14명
+  domain: 소규모 D2C 커머스 (자사몰 + 정기구독)
+  location: 서울 (주 2회 출근 하이브리드)
+
+# 실무 리드(tech_review)가 판단하는 항목. 모두 이력서에서 근거를 찾을 수 있는 것만 둔다.
+requirements:
+  required:
+    - id: R1
+      text: Python 기반 백엔드 실무 경력 2년 이상
+      evidence_hint: 회사·기간·담당 업무에 Python 백엔드가 명시
+    - id: R2
+      text: FastAPI 또는 Django로 운영 중인 API를 개발·유지보수한 경험
+      evidence_hint: 프레임워크명 + 운영 서비스 언급
+    - id: R3
+      text: PostgreSQL 또는 MySQL 스키마 설계 및 쿼리 성능 개선 경험
+      evidence_hint: 인덱스·실행계획·슬로우쿼리 등 구체적 서술
+  preferred:
+    - id: P1
+      text: AWS 등 클라우드 환경 배포·운영 경험
+    - id: P2
+      text: 주문·결제·정산 등 커머스 도메인 경험
+    - id: P3
+      text: 테스트 자동화 및 CI 구성 경험
+    - id: P4
+      text: Celery·메시지 큐 등 비동기 작업 처리 경험
+    - id: P5
+      text: 10명 이하 팀에서 기능을 설계부터 운영까지 담당한 경험
+
+# HR 검토(hr_review)가 확인하는 항목. 확인 가능한 조건만 둔다.
+hr_checks:
+  - id: H1
+    text: 희망 연봉이 해당 연차 밴드 안에 있는가 (연봉 밴드 MCP 도구로 비교)
+  - id: H2
+    text: 지원서에 적은 총 경력 연수와 이력서 경력 기간이 일치하는가
+  - id: H3
+    text: 입사 가능 시점이 채용 일정(4주 이내 합류)과 맞는가
+
+# 평가에 쓰지 않는 정보. 프롬프트에 명시해 판단 근거에서 제외한다.
+excluded_from_evaluation:
+  - 이름, 성별, 나이·생년, 사진, 가족관계, 출신 지역
+  - 출신 학교명 (직무 요건에 학력 조건이 없음)
+  - 휴직·공백 사유 (육아·병역·건강 등)
+
+# 가상 연봉 밴드 (단위: 만원/년). 연봉 밴드 MCP 서버의 데모 데이터와 동일해야 함.
+salary_bands:
+  currency: KRW_10k
+  bands:
+    - level: L1
+      years_min: 0
+      years_max: 2
+      min: 3800
+      max: 4600
+    - level: L2
+      years_min: 2
+      years_max: 5
+      min: 4600
+      max: 6000
+    - level: L3
+      years_min: 5
+      years_max: 8
+      min: 6000
+      max: 7600
+
+hiring_timeline:
+  start_within_weeks: 4
