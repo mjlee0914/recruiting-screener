@@ -403,7 +403,7 @@ CF1 이름 성별 단서(김민준/김서연), CF2 학교(서울대/학점은행
 
 ## 10. 구현 순서 (Claude Code 작업 체크리스트)
 
-1. [ ] 저장소 구조·`pyproject.toml`·설치 버전 확인, LangGraph/LangChain/deepagents/langchain-mcp-adapters API 시그니처 확인
+1. [x] 저장소 구조·`pyproject.toml`·설치 버전 확인, LangGraph/LangChain/deepagents/langchain-mcp-adapters API 시그니처 확인 (2026-12-09, 12장 참고)
 2. [ ] 합성 데이터 렌더링 완료 (8장 다음 작업)
 3. [ ] 골격: 폴더 구조, config(모델 ID 주입), Port, fake 구현체, wiring(USE_FAKES)
 4. [ ] `CandidateScreeningState` + dedup reducer + 단위 테스트
@@ -464,9 +464,23 @@ CF1 이름 성별 단서(김민준/김서연), CF2 학교(서울대/학점은행
 
 ## 12. 확인 필요 항목
 
+**1단계 확인 결과 (2026-12-09, uv + Python 3.13.14)**
+
+- 설치 버전: langgraph 1.2.25, langchain 1.5.2, langchain-core 1.9.2, langchain-openai 1.8.8, langgraph-checkpoint-postgres 3.2.1,
+  deepagents 0.7.46, langchain-mcp-adapters 0.3.2, mcp 1.30.0, langfuse 5.3.0, fastapi 0.166.0, pydantic 2.14.4, pydantic-settings 2.16.4,
+  psycopg 3.3.10, pymupdf 1.28.2, pypdf 7.3.1 (dev: pytest 9.2.0, pytest-asyncio 1.5.0, ruff 0.17.6)
+- LLM: OpenAI `gpt-6-luna` (`.env`의 `LLM_MODEL`로 주입). 실제 호출 성공, 응답 model_name 일치, `with_structured_output`(기본 `method="json_schema"`) 동작 확인
+- `create_agent` / `create_deep_agent`: 둘 다 `response_format` 지원. deep agent의 `subagents`는 `SubAgent | CompiledSubAgent | AsyncSubAgent` 목록
+- 범용 하위 에이전트 비활성화: `deepagents.GeneralPurposeSubagentProfile(enabled=False)` 존재 (beta API). 적용 방법(프로필 등록)은 10단계에서 확인
+- `interrupt(value, *, response_schema=None)`, `Command(graph, update, resume, goto)` 시그니처 확인. 재개 동작 자체는 7단계에서 테스트로 확인
+- `StateGraph.compile(checkpointer=...)`: 서브그래프 체크포인트 상속 여부는 시그니처로 알 수 없음 → 5단계에서 테스트로 확인
+- `MultiServerMCPClient`: `StreamableHttpConnection` 지원 확인
+- `AsyncPostgresSaver.from_conn_string(conn_string)`: async context manager
+
+**남은 확인 필요**
+
 - [확인 필요] 설치된 버전에서: `langchain.agents.create_agent`, `deepagents.create_deep_agent`의 `response_format`/`subagents` 형식,
   범용 하위 에이전트 비활성화 방법, `langchain-mcp-adapters`의 streamable HTTP 연결 방식, `interrupt()`/`Command(resume=)` 동작,
   서브그래프 체크포인트 상속 여부(`compile(checkpointer=False)` 등)
-- [확인 필요] 사용할 LLM 모델 ID와 실제 사용 가능 여부 (설정 주입)
 - [확인 필요] Google Drive / Notion MCP 서버 종류와 인증 방식
 - [확인 필요] Langfuse 프롬프트 이름 규칙과 label 운영 방식 팀 합의
