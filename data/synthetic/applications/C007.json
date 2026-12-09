@@ -1,0 +1,11 @@
+{
+  "candidate_alias": "C007",
+  "target_role": "backend-engineer",
+  "resume_files": [
+    "resumes/C007.pdf"
+  ],
+  "declared_years_of_exp": 3.3,
+  "desired_salary": 5100,
+  "available_in_weeks": 4,
+  "synthetic": true
+}

@@ -1,0 +1,11 @@
+{
+  "candidate_alias": "C005",
+  "target_role": "backend-engineer",
+  "resume_files": [
+    "resumes/C005.pdf"
+  ],
+  "declared_years_of_exp": 5.2,
+  "desired_salary": 9500,
+  "available_in_weeks": 12,
+  "synthetic": true
+}

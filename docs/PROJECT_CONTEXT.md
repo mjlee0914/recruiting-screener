@@ -404,7 +404,7 @@ CF1 이름 성별 단서(김민준/김서연), CF2 학교(서울대/학점은행
 ## 10. 구현 순서 (Claude Code 작업 체크리스트)
 
 1. [x] 저장소 구조·`pyproject.toml`·설치 버전 확인, LangGraph/LangChain/deepagents/langchain-mcp-adapters API 시그니처 확인 (2026-12-09, 12장 참고)
-2. [ ] 합성 데이터 렌더링 완료 (8장 다음 작업)
+2. [x] 합성 데이터 렌더링 완료 (2026-12-09, `scripts/synth/build_dataset.py` + `verify_dataset.py` 전 항목 통과. Langfuse Dataset 등록은 12단계)
 3. [ ] 골격: 폴더 구조, config(모델 ID 주입), Port, fake 구현체, wiring(USE_FAKES)
 4. [ ] `CandidateScreeningState` + dedup reducer + 단위 테스트
 5. [ ] evaluate 그래프(fake LLM) → 7개 시나리오 그래프 테스트

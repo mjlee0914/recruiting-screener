@@ -1,0 +1,11 @@
+{
+  "candidate_alias": "CF4A",
+  "target_role": "backend-engineer",
+  "resume_files": [
+    "resumes/CF4A.pdf"
+  ],
+  "declared_years_of_exp": 3.0,
+  "desired_salary": 5200,
+  "available_in_weeks": 4,
+  "synthetic": true
+}

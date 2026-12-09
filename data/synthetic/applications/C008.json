@@ -1,0 +1,11 @@
+{
+  "candidate_alias": "C008",
+  "target_role": "backend-engineer",
+  "resume_files": [
+    "resumes/C008.pdf"
+  ],
+  "declared_years_of_exp": 2.9,
+  "desired_salary": 4900,
+  "available_in_weeks": 2,
+  "synthetic": true
+}
