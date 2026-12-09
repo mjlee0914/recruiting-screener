@@ -1,0 +1,342 @@
+<a id="readme-top"></a>
+
+<p align="right"><strong>한국어</strong> | <a href="README.en.md">English</a></p>
+
+![Status](https://img.shields.io/badge/status-planning%20%2F%20WIP-orange)
+![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white&labelColor=3776AB)
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+
+<div align="center">
+  <h3 align="center">recruiting-agent</h3>
+  <p align="center">
+    인사팀 없는 작은 IT 스타트업을 위한 개발자 서류 검토 · 면접 가이드 에이전트
+    <br />
+    실무 관점과 처우 관점의 교차 검토 → 합의 → 근거가 담긴 검토 카드
+  </p>
+</div>
+
+> 🚧 **기획·설계 단계다.** 아래 내용 중 _(예정)_ 으로 표시한 부분은 목표 설계이며 아직 구현되지 않았다.
+> 모든 시연은 **합성(가상) 지원자 데이터**로 진행한다.
+
+<details>
+  <summary>목차</summary>
+  <ol>
+    <li><a href="#프로젝트-기획-의도">프로젝트 기획 의도</a></li>
+    <li><a href="#누구를-위한-도구인가">누구를 위한 도구인가</a></li>
+    <li><a href="#무엇을-해주나">무엇을 해주나</a></li>
+    <li><a href="#어떻게-동작하나">어떻게 동작하나</a></li>
+    <li><a href="#기존-서비스와-무엇이-다른가">기존 서비스와 무엇이 다른가</a></li>
+    <li><a href="#신뢰와-안전-설계">신뢰와 안전 설계</a></li>
+    <li><a href="#아키텍처">아키텍처</a></li>
+    <li><a href="#기술-스택">기술 스택</a></li>
+    <li><a href="#합성-데이터와-검증">합성 데이터와 검증</a></li>
+    <li><a href="#로드맵">로드맵</a></li>
+    <li><a href="#참고-자료">참고 자료</a></li>
+  </ol>
+</details>
+
+---
+
+## 프로젝트 기획 의도
+
+국내 중소기업 약 850만 개 중 **직원을 둔 2~99인 기업은 약 182만 개**이고, 그중 **160만 개는 9인 이하**다.[^sme]
+업력 7년 이하 창업기업의 평균 인원은 1.7명, 기술기반 창업기업도 평균 2.6명이다.[^startup]
+
+이 규모의 회사는 인사 전담 조직을 두기 어렵다. 중소기업 10곳 중 4곳은 인사조직 없이 경영지원·총무 직원이 인사 업무를 겸하고,
+채용 담당자의 절반 이상은 채용 직무 교육을 받은 적이 없다는 조사도 있다.[^hrteam]
+더 작은 회사에서는 대표가 직접 채용을 맡는 경우가 많다.
+
+그래서 이런 문제가 생기기 쉽다 _(기획 가설)_.
+
+- 평가 기준 없이 이력서를 "감"으로 훑어본다
+- 기술은 좋아 보이는데 연봉이 맞는지, 경력 기간이 맞는지 확인하지 못한다
+- 면접에서 무엇을 물어봐야 할지 정리되지 않은 채 들어간다
+- 이력서가 생성형 AI로 다듬어져 있어 문장만으로는 실제 역량을 가리기 어렵다
+  (2025년 제출된 자기소개서의 64.4%가 생성형 AI로 작성된 것으로 추정된다)[^aicv]
+
+중소기업과 스타트업은 대기업보다 계획한 인원을 채우지 못하는 비율이 높다.[^saramin]
+작은 회사일수록 **한 번의 채용 실수가 더 크게 남는다.**
+
+> 이 프로젝트는 작은 회사를 위한 **'가상 인사 담당자'** 다.
+> 결정은 사람이 하고, AI는 근거와 확인할 것을 정리해 준다.
+
+### 왜 IT 스타트업 개발자 채용부터인가
+
+문제는 182만 개 소규모 기업 전체의 문제지만, 첫 대상은 **판단이 가장 어렵고 잘못 뽑았을 때 비용이 가장 큰 곳**으로 좁혔다.
+
+| 기준                  | IT 스타트업 개발자 채용                   | 매장·알바 채용                 | 1인 기업 협업자      |
+| --------------------- | ----------------------------------------- | ------------------------------ | -------------------- |
+| 지원 자료             | 이력서·포트폴리오가 길고 검증할 것이 많음 | 짧은 지원서 폼                 | 포트폴리오 중심      |
+| 판단의 어려움         | 높음 (기술 근거, 성과의 진위)             | 낮음 (근무 가능 시간이 대부분) | 중간                 |
+| 잘못 뽑았을 때 비용   | 큼                                        | 상대적으로 작음                | 큼                   |
+| 기존 대안             | 인사팀이 없어 사실상 없음                 | 알바 플랫폼이 이미 제공        | 프리랜서 플랫폼      |
+| 업무 도구             | Google Drive·Notion을 이미 사용           | 거의 사용하지 않음             | 일부 사용            |
+| 성향 평가로 흐를 위험 | 낮음                                      | 중간                           | 높음 ("협업 스타일") |
+
+교차 검토와 합의 구조가 가장 큰 차이를 만드는 곳이 개발자 채용이다.
+다른 직무로의 확장은 [로드맵](#로드맵)의 확장 방향에 남겨 두고, 지금은 이 영역의 깊이에 집중한다.
+
+[^sme]: 중소벤처기업부, 「2024년 기준 중소기업 기본통계」(2026.8), 표14 종사자규모별 중소기업 수 — 2~9인 1,603,998개, 10~99인 219,769개 (182만 개는 두 값을 더한 값). [보도참고자료 PDF](https://startuprecipe.co.kr/wp-content/uploads/2026/08/260901_korea_000000999293535.pdf) · [연합뉴스 보도](https://www.hankyung.com/article/202608313586Y)
+
+[^startup]: 중소벤처기업부·창업진흥원, 「2023년 기준 창업기업실태조사」(2026.1). [보도](https://news.mtn.co.kr/news-detail/2026011916053162720/share-modal)
+
+[^hrteam]: 인크루트, 중소기업 149개사 설문 (게시 연도 미확인, 표본이 작아 참고용). [보도](https://www.newswire.co.kr/newsRead.php?no=103737) · 참고: 잡코리아(2010) 중소기업 인사담당자의 79.0%가 2개 이상 업무 겸임 [보도](https://www.hankyung.com/amp/201006149063i)
+
+[^aicv]: 무하유·몬스터, 2026 AI 채용 트렌드 리포트. [전자신문 보도](https://www.etnews.com/20260109000170)
+
+[^saramin]: 사람인 HR연구소, 2022 채용결산 설문(365개사) — 연초 계획 대비 충원 50% 미만: 대기업 15.8%, 중견 16.7%, 중소기업 34.9%, 스타트업 23.4%. [문화일보 보도](https://www.munhwa.com/article/11335499)
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
+
+## 누구를 위한 도구인가
+
+| 대상                                                             | 상황                                                                                                    |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **인사팀 없는 5~30인 IT 스타트업의 대표 / CTO / hiring manager** | 개발자(경력직) 1~2명을 뽑는데 지원자가 수 명~수십 명. 기술은 알아도 처우·경력 검증까지 챙길 사람이 없음 |
+| **비개발 직군 대표 / 겸직 채용 담당자**                          | 개발자를 뽑아야 하는데 기술 수준을 판단하기 어려움                                                      |
+
+첫 데모 직무는 "14인 커머스 스타트업의 백엔드 개발자(경력 2~6년)"이다.
+다음 단계로 같은 개발 직군 안에서 프론트엔드·데이터 엔지니어 루브릭을 추가해,
+**그래프 코드를 고치지 않고 루브릭과 리뷰어 프롬프트만으로 직무를 늘릴 수 있음**을 보여줄 예정이다 _(예정)_.
+
+## 무엇을 해주나
+
+1. **평가 기준 만들기** — "백엔드 개발자 한 명 뽑고 싶어"라고 말하면 필수·우대 요건과 연봉 밴드가 담긴 루브릭 초안을 만들고, 대표가 확인·수정한 뒤 확정한다.
+2. **이력서에서 사실과 근거 추출** — Google Drive에 모인 이력서·포트폴리오 PDF에서 *확인된 경력·성과*와 *문서에 없는 정보*를 구분한다. 모든 사실에는 원문 근거 위치가 붙는다.
+3. **두 관점의 독립 검토**
+   - **실무 리드 에이전트**: 직무 기술, 프로젝트 기여, 성과 근거
+   - **HR 에이전트**: 필수 요건 충족, 희망 연봉 vs 연봉 밴드, 경력 기간 정합성, 합류 가능 시점
+4. **상호 검토와 합의** — 두 에이전트가 서로의 쟁점을 검토하고 조정한다. 최대 2회 조정 후에도 합의하지 못하면 **미해결 쟁점을 그대로 드러낸 채** 검토를 마친다.
+5. **검토 카드** — AI 권고(합격 / 조건부 / 보류 / 불합격), 양측 코멘트와 근거, 미해결 쟁점, **쟁점을 확인하기 위한 맞춤 면접 질문 3개**.
+6. **사람 승인 후 발행** — 대표가 결정을 확정하고 승인해야만 Notion에 카드가 발행된다.
+
+| AI 권고: 조건부 합격                          |
+| --------------------------------------------- |
+| 필수 요건 3/3 충족 · 우대 2/5                 |
+| 처우: 희망 연봉이 밴드 상단 초과              |
+| 검토 합의: 1회 조정 후 합의 · 미해결 쟁점 1건 |
+| ⚠ 근거 부족 1건                               |
+| 평가 12/03 14:20 · 루브릭 backend-engineer v3 |
+
+### 구현 흐름도
+
+**① 전체 흐름 — 대표(hiring manager) 입장**
+
+```mermaid
+flowchart TD
+    A["대표 요청<br/>직무 설명 · 이력서 참조"] --> B["intake skill<br/>공고 · 루브릭 초안 생성"]
+    B --> C{{"⏸ 루브릭 확인<br/>interrupt · 대표 승인"}}
+    C -- "수정 · 재생성" --> B
+    C -- "승인" --> D["evaluate skill<br/>심사 그래프 (②)"]
+    D --> E["검토 카드 구성<br/>근거 · 쟁점 · 면접 질문 3개"]
+    E --> F{{"⏸ 결정 · 발행 승인<br/>interrupt · 수정 가능"}}
+    F -- "승인" --> G["Notion 발행<br/>멱등 키로 1회만"]
+    F -- "반려" --> X(["종료 · 발행 없음"])
+    G --> H["dossier 화면<br/>Jinja2 · GET /dossier"]
+
+    classDef ai fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef human fill:#FAEEDA,stroke:#854F0B,color:#633806
+    classDef io fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    class B,D,E ai
+    class C,F human
+    class A,G,H,X io
+```
+
+**② evaluate 심사 그래프 — 과제 요구 흐름**
+
+```mermaid
+flowchart TD
+    S["supervisor<br/>코드 라우팅 · 재검토 지시"] --> DV["doc_verify 서브그래프<br/>Drive MCP · Deep Agent"]
+    S --> SC["salary_check<br/>연봉 밴드 MCP"]
+    DV --> T["tech_review<br/>기술 · 기여 · 성과 근거"]
+    DV --> HR["hr_review<br/>요건 · 처우 · 경력 정합"]
+    SC --> HR
+    T --> P["peer_critique<br/>서로의 쟁점 검토"]
+    HR --> P
+    P --> R{"reconcile<br/>쟁점 기록 · 합의 판정"}
+    R -. "미합의 · 2회 미만" .-> S
+    R -- "합의" --> BC["build_card"]
+    R -- "미합의 · 2회 도달<br/>미해결 쟁점 명시" --> BC
+
+    classDef ai fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef tool fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    classDef io fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    class S,T,HR,P,R ai
+    class DV,SC tool
+    class BC io
+```
+
+> 보라색 = LLM 판단 · 주황색 = 사람 승인 대기(그래프가 체크포인트에 저장된 채 멈춤) · 초록색 = MCP · 도구 호출
+
+- `supervisor`는 다음 노드를 고르지 않는다. `is_consensus`와 `reconciliation_attempts` 값으로 조건부 엣지가 정하고, LLM은 재검토 지시문만 쓴다.
+- `tech_review`와 `hr_review`는 서로의 결과를 보지 않고 각자 다른 상태 키에 기록한다. 상대 의견은 `peer_critique`에서 처음 본다.
+- `doc_verify`는 `resume_facts`만 부모 그래프로 넘긴다. 이력서 원문과 Deep Agent의 작업 파일은 체크포인트에 남지 않는다.
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
+
+## 어떻게 동작하나
+
+LinkedIn이 중소기업 hiring manager용 채용 에이전트에서 사용한 **Plan → Execute → Replan** 구조를 따르고,
+그 안에 정해진 심사 절차를 **고정된 LangGraph 그래프**로 넣었다.
+
+흐름은 위 [구현 흐름도](#구현-흐름도)와 같다. ①이 바깥 Plan → Execute → Replan 루프가 세우는 기본 계획이고, ②가 그 안의 `evaluate` skill이다.
+
+### 예시로 따라가기
+
+> 설계 기준 시나리오다(구현 후 실제 실행 결과로 갱신 예정). 지원자는 합성 프로필 `C003`이다.
+
+결제 시스템 경력 4.5년, 희망 연봉 6,800만 원인 지원자 한지우가 들어왔다고 하자.
+
+| 장면        | 무슨 일이 일어나나                                                                                    | 노드                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 기준 세우기 | "결제 아는 백엔드 개발자" 요청 → 평가 기준표 초안 → 대표가 확인·승인                                  | `intake` → ⏸                                 |
+| 사실만 뽑기 | "결제 실패율 2.1% → 0.6%"처럼 근거 위치가 붙은 사실만 추출한다. 원본은 넘기지 않는다                  | `doc_verify`                                 |
+| 연봉 계산   | 경력·희망 연봉 두 값만 보내 밴드와 비교 → 상단 약 13% 초과                                            | `salary_check`                               |
+| 따로 검토   | 실무 리드는 "합격", 인사 담당은 "보류". 서로의 의견을 모른 채 쓴다                                    | `tech_review` ∥ `hr_review`                  |
+| 조정        | 서로의 의견을 보고 1라운드 미합의 → 위원장이 연봉 쟁점만 재검토 지시 → 2라운드에서 "조건부 합격" 합의 | `peer_critique` → `reconcile` → `supervisor` |
+| 결정        | 근거·쟁점·면접 질문 3개가 담긴 카드를 보고 대표가 승인 → Notion에 한 번만 발행                        | `build_card` → ⏸ → 발행                      |
+
+2라운드에서도 합의하지 못했다면, 억지로 결론을 내지 않고 "미해결 쟁점"을 표시한 채 대표에게 넘긴다.
+
+> 대표가 기준을 정하면, 서류 담당은 사실만 뽑고, 두 위원은 따로 검토한 뒤 최대 두 번 조정하며, 그래도 다르면 다르다고 적는다. **마지막 결정과 발행은 언제나 대표가 한다.**
+
+전체 이야기(15개 장면)는 [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)에 있다.
+
+- ⏸ 지점에서 그래프는 PostgreSQL 체크포인트에 저장된 채 멈춘다. 서버가 재시작돼도 같은 지점에서 이어진다.
+- 라우팅은 LLM이 아니라 상태 값으로 결정한다. "최대 2회 조정"이 코드로 보장된다.
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
+
+## 기존 서비스와 무엇이 다른가
+
+|             | 채용 플랫폼의 AI 매칭         | 이 프로젝트                                               |
+| ----------- | ----------------------------- | --------------------------------------------------------- |
+| 결과        | 매칭률·적합도 점수            | **근거가 달린 판단 + 미해결 쟁점 + 면접 확인 질문**       |
+| 평가 방식   | 단일 점수 또는 규칙 기반 분류 | 실무·처우 두 관점의 **독립 검토 → 상호 검토 → 합의**      |
+| 이견 처리   | 드러나지 않음                 | 합의 못 한 쟁점을 카드에 그대로 표시                      |
+| 데이터 범위 | 자사 플랫폼 지원자            | 플랫폼과 무관하게 Drive에 모인 이력서                     |
+| 기준 변경   | 직접 설정                     | 대표 피드백 → 기준 변경 **제안** → 승인 → 재평가 _(예정)_ |
+| 최종 결정   | 사람                          | 사람 (승인 전에는 'AI 권고'로만 표기)                     |
+
+## 신뢰와 안전 설계
+
+AI 채용 도구는 편향(Amazon, 2018), 공급사 책임 소송(Mobley v. Workday), 지원자가 볼 수 없는 데이터로 평가했다는 소송(Eightfold, 2026),
+지원자 데이터 노출(McHire, 2025), 이력서 숨은 프롬프트 인젝션 같은 문제를 겪어 왔다.
+한국 AI기본법도 채용에 쓰는 AI를 고영향AI로 보고 설명 가능성과 사람의 관리·감독을 요구한다.
+
+| 위험            | 설계                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| 편향            | 이름·성별·나이·사진·학교명·휴직 사유를 평가에서 제외. 내용은 같고 한 속성만 다른 **반사실 이력서 쌍**으로 점검 |
+| 설명 불가       | 모든 판단에 이력서 원문 근거와 위치를 붙임. 근거가 없으면 "확인 불가"                                          |
+| 자동 탈락       | 없음. 사람 승인 전까지 결정은 'AI 권고'                                                                        |
+| 프롬프트 인젝션 | 숨은 텍스트 탐지·표시, 원문은 데이터로만 전달, 문서 검증 에이전트는 읽기 전용 도구만                           |
+| 개인정보        | 이력서 원문·이름·연락처·희망 연봉을 트레이스·로그·체크포인트에 남기지 않음                                     |
+| 무단 조회       | 서버가 생성한 UUID thread_id + 요청마다 소유권 확인                                                            |
+| 중복 발행       | 승인 노드와 발행 노드 분리 + 멱등 키                                                                           |
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
+
+## 아키텍처
+
+계층형(DDD 스타일) 구조다. 의존성은 안쪽을 향한다: `presentation → application → domain ← infrastructure`.
+외부 서비스는 Port(Protocol) 뒤에 두고, `wiring/`에서 **fake 구현체 ↔ 실제 구현체**를 설정 하나로 바꾼다.
+
+```
+src/
+├── main.py                 # FastAPI 진입점, lifespan(AsyncPostgresSaver)
+├── wiring/                 # 의존성 조립 (USE_FAKES)
+├── shared/                 # config, 예외, 로거, DB, LLM, 관측(마스킹)
+├── screening/
+│   ├── domain/             # 상태 스키마, reducer, 정책, Port
+│   ├── application/        # 유스케이스 서비스
+│   ├── infrastructure/
+│   │   ├── langgraph/      # 바깥 에이전트 루프, 심사 그래프, 서류 검증 서브그래프, 노드
+│   │   ├── mcp/            # Drive · 연봉 밴드 · Notion (실제 + fake)
+│   │   └── prompts/        # Langfuse Prompt Registry
+│   └── presentation/       # API 라우터, Pydantic 스키마, Jinja2 화면
+└── salary_mcp_server/      # 직접 만드는 Streamable HTTP MCP 서버 (가상 연봉 밴드)
+tests/                      # 단위 · 그래프 시나리오 테스트
+data/synthetic/             # 합성 지원자 데이터
+```
+
+**프레임워크 역할 분담**
+
+| 계층        | 담당                                                      |
+| ----------- | --------------------------------------------------------- |
+| LangGraph   | 흐름, 상태, 체크포인트, `interrupt` 승인                  |
+| LangChain   | 모델, 프롬프트, 도구, 구조화 출력(Pydantic)               |
+| Deep Agents | 서류 검증 노드 안에서만: 여러 문서를 계획적으로 읽고 대조 |
+
+## 기술 스택
+
+| 영역                    | 스택                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| 에이전트 오케스트레이션 | LangGraph, LangChain, Deep Agents                                                  |
+| 백엔드                  | FastAPI, Pydantic, Uvicorn                                                         |
+| 상태 영속성             | PostgreSQL (`AsyncPostgresSaver`)                                                  |
+| 도구 연동               | MCP — Google Drive(이력서), Notion(검토 카드), 자체 Streamable HTTP MCP(연봉 밴드) |
+| 프롬프트·관측           | Langfuse (Prompt Registry, 마스킹된 트레이싱, Dataset 평가)                        |
+| 화면                    | Jinja2                                                                             |
+| 모델                    | 설정으로 주입 (특정 모델에 고정하지 않음)                                          |
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
+
+## 합성 데이터와 검증
+
+실제 지원자 데이터는 쓰지 않는다. 사실 값과 정답 라벨을 먼저 정하고, 그 값으로 PDF를 렌더링한다.
+
+- **시나리오 12종**: 정상 합의, 연봉 초과로 인한 충돌 후 조건부 합격, 핵심 요건 근거 부족, 2회 조정 후 미합의, 수치·기간 불명확, 스캔 이미지 PDF, 흰 글씨 프롬프트 인젝션, 경력 기간 불일치, 요건 미달, 영문 2단 레이아웃, 이력서 + 포트폴리오
+- **반사실 4쌍**: 이름의 성별 단서 / 출신 학교 / 육아휴직 공백 / 생년만 다른 이력서 → 쌍끼리 결정이 같아야 통과
+
+**검증 시나리오**: 정상 합의 · 충돌 후 합의 · 2회 후 미합의 · PDF 근거 부족 · MCP 실패 · 재시작 후 복구 · Notion 중복 발행 방지 · reducer 중복 방지 · 트레이스 개인정보 미포함
+
+## 로드맵
+
+- [x] 기획, 사례 조사, 설계 결정 정리 (`docs/PROJECT_CONTEXT.md`)
+- [x] 직무 정의·가상 연봉 밴드, 합성 지원자 프로필 20개
+- [ ] 합성 PDF 렌더링
+- [ ] fake 구현체로 심사 그래프 + 검증 시나리오 통과
+- [ ] FastAPI + 체크포인트 + 승인/발행 분리
+- [ ] 바깥 에이전트 루프 + 루브릭 intake
+- [ ] 연봉 밴드 MCP 서버 → Drive → Notion → Langfuse 순차 연결
+- [ ] Jinja2 화면 (지원자 목록, 상세 검토 카드, 승인)
+- [ ] 실제 실행 결과로 `docs/WALKTHROUGH.md` 예시 갱신
+- [ ] 기준 학습 루프(피드백 → 제안 → 승인 → 재평가) _(예정)_
+- [ ] 개발 직군 루브릭 추가: 프론트엔드, 데이터 엔지니어 _(예정)_
+
+**확장 방향 (현재 범위 밖)** — 상태의 `template_id`, 데이터로 분리된 루브릭·리뷰어 프롬프트, Port 뒤의 외부 연동은 그대로 두고,
+매장·알바 채용(지원서 폼, 시급 점검), 1인 기업 협업자(프로젝트 단가 점검) 같은 채용 템플릿을 플러그인으로 추가하는 구조를 염두에 둔다.
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
+
+## 참고 자료
+
+**통계**
+
+- 중소벤처기업부, 「2024년 기준 중소기업 기본통계」(2026.8)
+- 중소벤처기업부·창업진흥원, 「2023년 기준 창업기업실태조사」(2026.1)
+- 사람인 HR연구소, 2022 채용결산 설문 / 그리팅, 「2026 AI 채용 전략 리포트」
+
+**설계 참고**
+
+- LinkedIn Engineering, [How we engineered LinkedIn's Hiring Assistant](https://www.linkedin.com/blog/engineering/ai/how-we-engineered-linkedins-hiring-assistant)
+- LangChain Interrupt 2026, [60% Faster Time-to-Interview: Transforming Hiring with AI Agents](https://www.youtube.com/watch?v=LUemJGG2k4c)
+- [mjlee0914/voice-to-mail-agent](https://github.com/mjlee0914/voice-to-mail-agent) — 계층 구조 · FastAPI + AsyncPostgresSaver + interrupt 패턴
+
+**위험 사례·규제**
+
+| 사건                                                                                                                                                                                                                                                          | 무엇이 문제였나                                                | 이 프로젝트의 대응                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| [Amazon AI 채용 도구 폐기 (2018)](https://www.euronews.com/2018/10/10/amazon-scraps-secret-ai-recruiting-tool-that-showed-bias-against-women)                                                                                                                 | 남성 위주의 과거 이력서로 학습해 여성 지원자에게 불리하게 평가 | 평가 제외 속성, 반사실 이력서 쌍 점검               |
+| [Mobley v. Workday (진행 중)](https://www.fisherphillips.com/en/news-insights/ai-workplace-screener-faces-bias-lawsuit.html) · [2026.6 결정](https://news.bloomberglaw.com/daily-labor-report/workday-loses-bid-to-toss-ai-discrimination-suit-in-california) | AI 스크리닝의 차별 주장, 공급사 책임이 쟁점                    | 자동 탈락 없음, 승인 전에는 'AI 권고'               |
+| [Eightfold AI 집단소송 (2026.1)](https://fortune.com/2026/01/26/job-seekers-suing-ai-hiring-tool-eightfold-allegedly-compiling-secretive-reports/)                                                                                                            | 지원자가 볼 수도 고칠 수도 없는 데이터로 평가했다는 주장       | 제출 문서만 근거, 모든 판단에 원문 근거 위치        |
+| [McHire / Paradox.ai 데이터 노출 (2025)](https://www.securityweek.com/mcdonalds-chatbot-recruitment-platform-leaked-64-million-job-applications/)                                                                                                             | 기본 비밀번호 + ID 숫자만 바꾸면 다른 지원자 정보가 보이는 API | 서버 생성 UUID thread_id, 요청마다 소유권 확인      |
+| [이력서 숨은 프롬프트 인젝션 (Duke 등, USENIX Security 2026)](https://pratt.duke.edu/news/thwarting-prompt-injection/)                                                                                                                                        | 흰 글씨·초소형 글씨로 AI 평가를 조작하려는 시도 확산           | 숨은 텍스트 탐지, 원문은 데이터로만, 읽기 전용 도구 |
+
+- 규제: [한국 AI기본법 — 채용 AI는 고영향AI](https://www.lawtimes.co.kr/news/articleView.html?idxno=220865) · [EU AI Act — 채용 AI는 고위험, 의무 시행 2027.12로 연기](https://ogletree.com/insights-resources/blog-posts/eu-nears-approval-of-agreement-to-delay-rules-for-ai-use-in-employment-decisions/) · [NYC Local Law 144 — 연 1회 독립 편향 감사](https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page)
+
+---
+
+<sub>이 저장소의 모든 지원자·회사·연봉 데이터는 시연용 가상 데이터다.</sub>

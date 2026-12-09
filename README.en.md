@@ -1,0 +1,346 @@
+<a id="readme-top"></a>
+
+<p align="right"><a href="README.md">한국어</a> | <strong>English</strong></p>
+
+![Status](https://img.shields.io/badge/status-planning%20%2F%20WIP-orange)
+![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white&labelColor=3776AB)
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+
+<div align="center">
+  <h3 align="center">recruiting-agent</h3>
+  <p align="center">
+    A resume screening and interview guide agent for small IT startups without an HR team
+    <br />
+    Cross-review from a technical and a compensation perspective → consensus → an evidence-backed review card
+  </p>
+</div>
+
+> 🚧 **Planning and design stage.** Anything marked _(planned)_ below is target design and is not implemented yet.
+> All demos use **synthetic (fictional) applicant data**.
+
+<details>
+  <summary>Table of contents</summary>
+  <ol>
+    <li><a href="#why-this-project">Why this project</a></li>
+    <li><a href="#who-its-for">Who it's for</a></li>
+    <li><a href="#what-it-does">What it does</a></li>
+    <li><a href="#how-it-works">How it works</a></li>
+    <li><a href="#how-it-differs-from-existing-services">How it differs from existing services</a></li>
+    <li><a href="#trust-and-safety-by-design">Trust and safety by design</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#tech-stack">Tech stack</a></li>
+    <li><a href="#synthetic-data-and-verification">Synthetic data and verification</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</details>
+
+---
+
+## Why this project
+
+Of Korea's roughly 8.5 million small and medium enterprises, **about 1.82 million have 2–99 people**, and **1.6 million of those have 9 or fewer**.[^sme]
+Startups up to 7 years old average 1.7 people; even technology-based startups average 2.6.[^startup]
+
+Companies this size rarely have a dedicated HR function. One survey found that 4 in 10 SMEs have no HR team and leave HR to staff in general administration,
+and that more than half of the people handling hiring have never been trained for it.[^hrteam]
+In even smaller companies, the founder often does the hiring personally.
+
+That makes these problems likely _(working hypotheses)_:
+
+- Resumes get skimmed on gut feeling, without clear criteria
+- A candidate looks technically strong, but nobody checks whether the salary expectation or the stated career length holds up
+- The interview starts without a clear idea of what to ask
+- Resumes are polished with generative AI, so the writing alone says little about real ability
+  (an estimated 64.4% of cover letters submitted in Korea in 2025 were written with generative AI)[^aicv]
+
+SMEs and startups are more likely than large companies to fall short of their hiring plans.[^saramin]
+The smaller the company, **the longer a single bad hire hurts.**
+
+> This project is a **"virtual HR partner"** for small companies.
+> People make the decisions; the AI organizes the evidence and what still needs checking.
+
+### Why start with developer hiring at IT startups
+
+The problem spans all 1.82 million small companies, but the first target is narrowed to **where judgment is hardest and a bad hire costs the most**.
+
+| Criterion | Developer hiring at IT startups | Store / part-time hiring | Solo founder hiring a collaborator |
+|---|---|---|---|
+| Application material | Long resumes and portfolios with much to verify | Short application forms | Mostly portfolios |
+| Difficulty of judgment | High (technical evidence, whether achievements are real) | Low (mostly about availability) | Medium |
+| Cost of a bad hire | High | Relatively low | High |
+| Existing alternatives | Practically none without an HR team | Part-time job platforms already offer this | Freelance platforms |
+| Everyday tools | Already use Google Drive and Notion | Rarely | Sometimes |
+| Risk of drifting into personality judgments | Low | Medium | High ("collaboration style") |
+
+Developer hiring is where cross-review and consensus make the biggest difference.
+Expansion to other roles stays in the [roadmap](#roadmap) as a future direction; for now the focus is depth in this one area.
+
+[^sme]: Ministry of SMEs and Startups (Korea), *2024 SME Basic Statistics* (Aug 2026), Table 14, SMEs by number of workers — 2–9 people: 1,603,998; 10–99 people: 219,769 (1.82 million is the sum of the two). [Press release PDF (Korean)](https://startuprecipe.co.kr/wp-content/uploads/2026/08/260901_korea_000000999293535.pdf) · [Yonhap coverage (Korean)](https://www.hankyung.com/article/202608313586Y)
+
+[^startup]: Ministry of SMEs and Startups & Korea Institute of Startup and Entrepreneurship Development, *2023 Startup Survey* (Jan 2026). [Coverage (Korean)](https://news.mtn.co.kr/news-detail/2026011916053162720/share-modal)
+
+[^hrteam]: Incruit survey of 149 SMEs (publication year not confirmed; small sample, for reference only). [Coverage (Korean)](https://www.newswire.co.kr/newsRead.php?no=103737) · See also: JobKorea (2010), 79.0% of SME HR staff handle two or more roles [Coverage (Korean)](https://www.hankyung.com/amp/201006149063i)
+
+[^aicv]: Muhayu & Monster, *2026 AI Hiring Trend Report*. [Electronic Times coverage (Korean)](https://www.etnews.com/20260109000170)
+
+[^saramin]: Saramin HR Lab, 2022 hiring review survey (365 companies) — share filling less than 50% of planned hires: large companies 15.8%, mid-sized 16.7%, SMEs 34.9%, startups 23.4%. [Munhwa Ilbo coverage (Korean)](https://www.munhwa.com/article/11335499)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Who it's for
+
+| User | Situation |
+|---|---|
+| **Founders / CTOs / hiring managers at 5–30 person IT startups without an HR team** | Hiring 1–2 experienced developers from a handful to a few dozen applicants. They may know the tech, but nobody has time to check compensation and career history |
+| **Non-technical founders / staff who handle hiring on the side** | Need to hire a developer but find it hard to judge technical level |
+
+The first demo role is "backend developer (2–6 years of experience) at a 14-person e-commerce startup".
+Next, rubrics for frontend and data engineering roles will be added within the same developer track,
+to show that **new roles can be added with rubrics and reviewer prompts alone, without changing the graph code** _(planned)_.
+
+## What it does
+
+1. **Set the criteria** — Say "I want to hire a backend developer" and it drafts a rubric with required and preferred qualifications and a salary band; the founder reviews, edits, and confirms it.
+2. **Extract facts and evidence from resumes** — From resume and portfolio PDFs collected in Google Drive, it separates *verified experience and achievements* from *information not in the documents*. Every fact carries its location in the source.
+3. **Two independent reviews**
+   - **Tech lead agent**: technical skills, project contributions, evidence of results
+   - **HR agent**: required qualifications, expected salary vs. salary band, consistency of career dates, start date
+4. **Peer review and consensus** — The two agents review each other's issues and reconcile. If they still disagree after up to 2 rounds, the review ends **with the unresolved issues shown as they are**.
+5. **Review card** — AI recommendation (pass / conditional / hold / reject), both reviewers' comments with evidence, unresolved issues, and **three tailored interview questions that target those issues**.
+6. **Published only after human approval** — The card is published to Notion only after the founder confirms the decision and approves.
+
+```
+┌──────────────────────────────────────────────────────┐
+│ AI recommendation: conditional pass                  │
+│ Required 3/3 met · Preferred 2/5                     │
+│ Compensation: expected salary above band maximum     │
+│ Review: consensus after 1 round · 1 open issue       │
+│ ⚠ 1 item with insufficient evidence                  │
+│ Evaluated 12/03 14:20 · rubric backend-engineer v3   │
+└──────────────────────────────────────────────────────┘
+```
+
+
+### Implementation flow
+
+**① Overall flow — from the founder's (hiring manager's) side**
+
+```mermaid
+flowchart TD
+    A["Founder request<br/>role description · resume refs"] --> B["intake skill<br/>job post · rubric draft"]
+    B --> C{{"⏸ Rubric review<br/>interrupt · founder approval"}}
+    C -- "edit · regenerate" --> B
+    C -- "approve" --> D["evaluate skill<br/>screening graph (②)"]
+    D --> E["Build review card<br/>evidence · issues · 3 questions"]
+    E --> F{{"⏸ Decision · publish approval<br/>interrupt · editable"}}
+    F -- "approve" --> G["Publish to Notion<br/>once, via idempotency key"]
+    F -- "reject" --> X(["End · nothing published"])
+    G --> H["Dossier page<br/>Jinja2 · GET /dossier"]
+
+    classDef ai fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef human fill:#FAEEDA,stroke:#854F0B,color:#633806
+    classDef io fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    class B,D,E ai
+    class C,F human
+    class A,G,H,X io
+```
+
+**② evaluate screening graph — the flow required by the assignment**
+
+```mermaid
+flowchart TD
+    S["supervisor<br/>code routing · re-review instructions"] --> DV["doc_verify subgraph<br/>Drive MCP · Deep Agent"]
+    S --> SC["salary_check<br/>salary band MCP"]
+    DV --> T["tech_review<br/>skills · contribution · evidence"]
+    DV --> HR["hr_review<br/>requirements · pay · career dates"]
+    SC --> HR
+    T --> P["peer_critique<br/>review each other's issues"]
+    HR --> P
+    P --> R{"reconcile<br/>log issues · judge consensus"}
+    R -. "no consensus · under 2 rounds" .-> S
+    R -- "consensus" --> BC["build_card"]
+    R -- "no consensus · 2 rounds reached<br/>open issues stated" --> BC
+
+    classDef ai fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef tool fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    classDef io fill:#F1EFE8,stroke:#5F5E5A,color:#444441
+    class S,T,HR,P,R ai
+    class DV,SC tool
+    class BC io
+```
+
+> Purple = LLM judgment · Orange = waiting for human approval (the graph pauses with its state saved in a checkpoint) · Green = MCP / tool calls
+
+- `supervisor` does not choose the next node. Conditional edges decide based on `is_consensus` and `reconciliation_attempts`; the LLM only writes re-review instructions.
+- `tech_review` and `hr_review` don't see each other's results and write to separate state keys. Each sees the other's opinion for the first time in `peer_critique`.
+- `doc_verify` passes only `resume_facts` to the parent graph. The raw resume and the Deep Agent's working files never land in a checkpoint.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## How it works
+
+It follows the **Plan → Execute → Replan** structure LinkedIn used in its hiring agent for small-business hiring managers,
+with the fixed screening procedure placed inside it as a **fixed LangGraph graph**.
+
+The flow is the [implementation flow](#implementation-flow) above. ① is the default plan made by the outer Plan → Execute → Replan loop, and ② is the `evaluate` skill inside it.
+
+### Walkthrough
+
+> This is a design-reference scenario (to be updated with real run results after implementation). The applicant is synthetic profile `C003`.
+
+Suppose an applicant, Han Jiwoo, arrives with 4.5 years of payments experience and an expected salary of KRW 68 million.
+
+| Scene | What happens | Node |
+|---|---|---|
+| Setting criteria | Request for "a backend developer who knows payments" → rubric draft → founder reviews and approves | `intake` → ⏸ |
+| Facts only | Extracts only facts with a source location, like "payment failure rate 2.1% → 0.6%". The raw resume is not passed on | `doc_verify` |
+| Salary check | Sends only two values (experience, expected salary) to compare with the band → about 13% above the maximum | `salary_check` |
+| Separate reviews | The tech lead says "pass", HR says "hold", each without knowing the other's view | `tech_review` ∥ `hr_review` |
+| Reconciliation | After seeing each other's views, no consensus in round 1 → the supervisor asks for a re-review of the salary issue only → consensus on "conditional pass" in round 2 | `peer_critique` → `reconcile` → `supervisor` |
+| Decision | The founder approves after reading a card with evidence, issues, and 3 interview questions → published to Notion exactly once | `build_card` → ⏸ → publish |
+
+If there were still no consensus in round 2, it would not force a conclusion; it would hand the case to the founder marked with "unresolved issues".
+
+> The founder sets the criteria; the document reviewer extracts only facts; the two reviewers work separately and reconcile up to twice, and if they still disagree, they say so. **The final decision and publishing always belong to the founder.**
+
+The full story (15 scenes) is in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) (Korean).
+
+- At each ⏸ point the graph pauses with its state saved in a PostgreSQL checkpoint. If the server restarts, it resumes from the same point.
+- Routing is decided by state values, not by the LLM, so "at most 2 reconciliation rounds" is guaranteed in code.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## How it differs from existing services
+
+|                        | AI matching on job platforms          | This project                                                          |
+| ---------------------- | ------------------------------------- | --------------------------------------------------------------------- |
+| Output                 | Match or fit score                    | **Evidence-backed judgments + unresolved issues + interview questions** |
+| Evaluation method      | Single score or rule-based filtering  | Two perspectives: **independent review → peer review → consensus**    |
+| Disagreements          | Hidden                                | Unresolved issues shown on the card                                   |
+| Data scope             | Applicants on that platform           | Resumes collected in Drive, regardless of platform                    |
+| Changing criteria      | Configured manually                   | Founder feedback → **suggested** criteria change → approval → re-evaluation _(planned)_ |
+| Final decision         | Human                                 | Human (labeled "AI recommendation" until approved)                    |
+
+## Trust and safety by design
+
+AI hiring tools have run into bias (Amazon, 2018), lawsuits over vendor liability (Mobley v. Workday), lawsuits over evaluating applicants with data they can't see (Eightfold, 2026),
+exposure of applicant data (McHire, 2025), and hidden prompt injection in resumes.
+Korea's AI Basic Act also treats AI used in hiring as high-impact AI and requires explainability and human oversight.
+
+| Risk                | Design                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Bias                | Name, gender, age, photo, school name, and reasons for leave are excluded from evaluation. Checked with **counterfactual resume pairs** that differ in only one attribute |
+| No explanation      | Every judgment carries the source text and its location in the resume. No evidence means "cannot verify"            |
+| Automatic rejection | None. Until a human approves, the decision is only an "AI recommendation"                                           |
+| Prompt injection    | Hidden text is detected and flagged, the raw text is passed only as data, and the document agent gets read-only tools |
+| Personal data       | Raw resumes, names, contact details, and expected salaries never go into traces, logs, or checkpoints               |
+| Unauthorized access | Server-generated UUID thread_id + an ownership check on every request                                               |
+| Duplicate publishing | Approval node separated from publishing node + idempotency key                                                     |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Architecture
+
+A layered (DDD-style) structure. Dependencies point inward: `presentation → application → domain ← infrastructure`.
+External services sit behind Ports (Protocols), and `wiring/` switches between **fake and real implementations** with a single setting.
+
+```
+src/
+├── main.py                 # FastAPI entry point, lifespan (AsyncPostgresSaver)
+├── wiring/                 # dependency assembly (USE_FAKES)
+├── shared/                 # config, exceptions, logger, DB, LLM, observability (masking)
+├── screening/
+│   ├── domain/             # state schema, reducers, policies, Ports
+│   ├── application/        # use-case services
+│   ├── infrastructure/
+│   │   ├── langgraph/      # outer agent loop, screening graph, document verification subgraph, nodes
+│   │   ├── mcp/            # Drive · salary band · Notion (real + fake)
+│   │   └── prompts/        # Langfuse Prompt Registry
+│   └── presentation/       # API routers, Pydantic schemas, Jinja2 pages
+└── salary_mcp_server/      # our own Streamable HTTP MCP server (fictional salary bands)
+tests/                      # unit and graph scenario tests
+data/synthetic/             # synthetic applicant data
+```
+
+**Division of work between frameworks**
+
+| Layer       | Responsibility                                                         |
+| ----------- | ---------------------------------------------------------------------- |
+| LangGraph   | Flow, state, checkpoints, `interrupt` approvals                        |
+| LangChain   | Models, prompts, tools, structured output (Pydantic)                   |
+| Deep Agents | Only inside the document verification node: reads and cross-checks multiple documents in a planned way |
+
+## Tech stack
+
+| Area                    | Stack                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| Agent orchestration     | LangGraph, LangChain, Deep Agents                                                                  |
+| Backend                 | FastAPI, Pydantic, Uvicorn                                                                         |
+| State persistence       | PostgreSQL (`AsyncPostgresSaver`)                                                                  |
+| Tool integration        | MCP — Google Drive (resumes), Notion (review cards), our own Streamable HTTP MCP (salary bands)    |
+| Prompts & observability | Langfuse (Prompt Registry, masked tracing, Dataset evaluation)                                     |
+| UI                      | Jinja2                                                                                             |
+| Models                  | Injected through configuration (not tied to a specific model)                                      |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Synthetic data and verification
+
+No real applicant data is used. Facts and ground-truth labels are defined first, and the PDFs are rendered from those values.
+
+- **12 scenarios**: normal consensus, conflict over salary leading to a conditional pass, weak evidence for a core requirement, no consensus after 2 rounds, vague numbers and dates, scanned-image PDF, white-text prompt injection, inconsistent career dates, below requirements, English two-column layout, resume + portfolio
+- **4 counterfactual pairs**: resumes that differ only in a gender cue in the name / school / parental-leave gap / birth year → each pair must receive the same decision
+
+**Verification scenarios**: normal consensus · consensus after conflict · no consensus after 2 rounds · insufficient PDF evidence · MCP failure · recovery after restart · no duplicate Notion publishing · no duplicates from the reducer · no personal data in traces
+
+## Roadmap
+
+- [x] Planning, case research, and design decisions (`docs/PROJECT_CONTEXT.md`, Korean)
+- [x] Role definition, fictional salary bands, 20 synthetic applicant profiles
+- [ ] Render the synthetic PDFs
+- [ ] Screening graph with fake implementations + passing verification scenarios
+- [ ] FastAPI + checkpoints + separate approval and publishing
+- [ ] Outer agent loop + rubric intake
+- [ ] Connect salary band MCP server → Drive → Notion → Langfuse, one at a time
+- [ ] Jinja2 pages (applicant list, review card detail, approval)
+- [ ] Update the `docs/WALKTHROUGH.md` example with real run results
+- [ ] Criteria learning loop (feedback → suggestion → approval → re-evaluation) _(planned)_
+- [ ] More developer rubrics: frontend, data engineering _(planned)_
+
+**Future direction (out of current scope)** — Keeping the `template_id` in state, rubrics and reviewer prompts as data, and external integrations behind Ports,
+other hiring templates such as store / part-time hiring (application forms, hourly wage checks) or a solo founder hiring a collaborator (project rate checks) could be added as plugins.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## References
+
+**Statistics** (Korean sources)
+
+- Ministry of SMEs and Startups, *2024 SME Basic Statistics* (Aug 2026)
+- Ministry of SMEs and Startups & Korea Institute of Startup and Entrepreneurship Development, *2023 Startup Survey* (Jan 2026)
+- Saramin HR Lab, 2022 hiring review survey / Greeting, *2026 AI Hiring Strategy Report*
+
+**Design references**
+
+- LinkedIn Engineering, [How we engineered LinkedIn's Hiring Assistant](https://www.linkedin.com/blog/engineering/ai/how-we-engineered-linkedins-hiring-assistant)
+- LangChain Interrupt 2026, [60% Faster Time-to-Interview: Transforming Hiring with AI Agents](https://www.youtube.com/watch?v=LUemJGG2k4c)
+- [mjlee0914/voice-to-mail-agent](https://github.com/mjlee0914/voice-to-mail-agent) — layered structure · FastAPI + AsyncPostgresSaver + interrupt pattern
+
+**Risk cases and regulation**
+
+| Case | What went wrong | How this project responds |
+|---|---|---|
+| [Amazon scraps its AI recruiting tool (2018)](https://www.euronews.com/2018/10/10/amazon-scraps-secret-ai-recruiting-tool-that-showed-bias-against-women) | Trained on past resumes that were mostly from men, it rated women applicants lower | Excluded attributes, counterfactual resume pair checks |
+| [Mobley v. Workday (ongoing)](https://www.fisherphillips.com/en/news-insights/ai-workplace-screener-faces-bias-lawsuit.html) · [June 2026 ruling](https://news.bloomberglaw.com/daily-labor-report/workday-loses-bid-to-toss-ai-discrimination-suit-in-california) | Alleged discrimination by AI screening; vendor liability at issue | No automatic rejection; "AI recommendation" until approved |
+| [Eightfold AI class action (Jan 2026)](https://fortune.com/2026/01/26/job-seekers-suing-ai-hiring-tool-eightfold-allegedly-compiling-secretive-reports/) | Alleged evaluation with data applicants could neither see nor correct | Only submitted documents as evidence; every judgment carries its source location |
+| [McHire / Paradox.ai data exposure (2025)](https://www.securityweek.com/mcdonalds-chatbot-recruitment-platform-leaked-64-million-job-applications/) | A default password, plus an API where changing an ID number showed another applicant's data | Server-generated UUID thread_id; ownership check on every request |
+| [Hidden prompt injection in resumes (Duke et al., USENIX Security 2026)](https://pratt.duke.edu/news/thwarting-prompt-injection/) | Growing attempts to manipulate AI screening with white or tiny text | Hidden text detection, raw text passed only as data, read-only tools |
+
+- Regulation: [Korea's AI Basic Act — hiring AI is high-impact AI (Korean)](https://www.lawtimes.co.kr/news/articleView.html?idxno=220865) · [EU AI Act — hiring AI is high-risk; obligations delayed to Dec 2027](https://ogletree.com/insights-resources/blog-posts/eu-nears-approval-of-agreement-to-delay-rules-for-ai-use-in-employment-decisions/) · [NYC Local Law 144 — annual independent bias audit](https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page)
+
+---
+
+<sub>All applicant, company, and salary data in this repository is fictional, for demonstration only.</sub>
