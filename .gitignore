@@ -1,0 +1,11 @@
+.specstory/
+.vscode/
+.venv/
+.env
+
+.DS_Store
+__pycache__/
+*.pyc
+
+# Claude Code project rules (local only)
+CLAUDE.md
