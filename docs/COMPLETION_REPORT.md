@@ -39,6 +39,13 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 설정 스위치(.env 또는 환경 변수): `RESUME_SOURCE=fake|drive`, `LLM_BACKEND=fake|openai`, `SALARY_BACKEND=fake|mcp`, `CARD_PUBLISHER=fake|notion`,
 `LLM_MODEL`(모델 ID 주입), `DATABASE_URL`, `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY`/`LANGFUSE_HOST`.
 
+**Drive 접수함 자동 심사 (polling)**: `RESUME_SOURCE=drive`이고 `DRIVE_INBOX_FOLDER_ID`가 있으면 앱이 그 폴더를 주기적으로 확인합니다.
+- 설정: `DRIVE_INBOX_FOLDER_ID`(감시할 폴더), `DRIVE_INBOX_OWNER`(자동 심사의 소유자, 기본 `demo` → 화면은 `/demo/login?user=demo`로 봄), `DRIVE_POLL_INTERVAL_S`(기본 60초)
+- 폴더에 **이력서 PDF와 같은 이름의 지원서 JSON**(예: `C001.pdf` + `C001.json`)을 올리면 심사가 시작됩니다. JSON이 없으면 '대기'로 두고 다음 주기에 다시 봅니다.
+- 지원서 JSON 필드: `declared_years_of_exp`(필수), `desired_salary`·`available_in_weeks`(선택), `candidate_alias`(선택, 영문·숫자만. 없으면 파일 ID 해시로 `D-xxxxxxxx`)
+- 시작만 자동입니다. 승인과 Notion 발행은 지금처럼 사람이 결정하고, 승인한 카드는 결정(합격·보류·불합격 권고)과 상관없이 모두 Notion에 남깁니다.
+- 목록 화면은 15초마다 새로 고쳐 진행 상태를 보여 주고, 입력 중일 때는 건너뜁니다.
+
 ## 2. 구현한 기능
 
 | 과제 요구사항 | 구현 | 비고 |
@@ -59,13 +66,17 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
   - 안 적었으면 MCP를 부르지 않고 `not_provided`로 기록합니다. MCP 실패(`unknown`)와는 구분합니다.
   - 미제시는 쟁점으로 만들지 않습니다.
 - **희망 연봉의 이동 범위**: 희망 연봉은 LangGraph runtime `context`로만 전달합니다. 그래서 상태와 체크포인트에 남지 않습니다.
+- **Drive 접수함 polling** (`application/inbox_poller.py`):
+  - 가명은 파일 이름에서 만들지 않습니다. 실제 이력서 파일 이름에는 지원자 이름이 들어 있는 경우가 많기 때문입니다.
+  - 처리한 파일은 `drive_inbox_claim` 테이블에 `INSERT … ON CONFLICT DO NOTHING`으로 기록합니다. 재시작하거나 poller가 2개 떠 있어도 한 파일은 한 번만 심사합니다.
+  - 로그에는 파일 이름·지원서 내용 대신 개수와 오류 코드만 남깁니다.
 - **코드 가드**: LLM 답과 상관없이 코드가 결정을 내립니다.
   - 추출된 사실이 0개면 HOLD
   - 숨은 글씨가 있으면 PASS 금지
 
 ## 3. 실제로 실행한 테스트와 결과
 
-`uv run pytest -q` → **48 passed** (2026-12-13, 로컬 Postgres 컨테이너 실행 상태). `ruff check src tests scripts/demo` 통과.
+`uv run pytest -q` → **58 passed** (Drive 접수함 polling 테스트 10개 추가: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim) (2026-12-13, 로컬 Postgres 컨테이너 실행 상태). `ruff check src tests scripts/demo` 통과.
 
 | §9 검증 항목 | 테스트 | 결과 |
 |---|---|---|
@@ -93,6 +104,10 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 | C005 (앱 + MCP + Postgres 전체 경로) | HOLD → 사람 승인 → fake Notion 발행 1회, 재승인 409, 다른 사용자 404 | UNRESOLVED/CONDITIONAL/HOLD ✅ |
 
 실제 Drive MCP에서 C001·C007·C008을 내려받아 로컬 원본과 SHA-256이 같음을 확인했습니다(C008 숨은 글씨·C007 텍스트 없음도 동일하게 탐지).
+
+실제 Drive 접수함 polling (fake LLM, 2026-12-13): 폴더에 PDF 5개(C001·C003·C005·C007·C008)만 있을 때 5건 모두 '지원서 대기', 시작 0건.
+`C001.json`을 올린 뒤 다시 확인하니 C001만 시작 → Drive에서 PDF를 받아 승인 대기까지 진행, 나머지 4건은 대기 유지, 다음 확인에서 중복 시작 0건.
+실행 중인 앱(uvicorn)에 켜서 실제 LLM으로 돌려 보지는 않았습니다.
 
 LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰입니다.
 
@@ -126,12 +141,14 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 | 인증 | 데모용 `X-User-Id` 헤더 / `demo_user` 쿠키. 실제 로그인 없음 | 운영 전 교체 필요 |
 | 백그라운드 실행 중 재시작 | 심사 도중 앱이 죽으면 그 thread는 '심사 중'으로 남음 (자동 재개 없음) | 승인 대기 이후의 복구만 검증 |
 | LLM 호출 실패 | 노드에서 잡지 않음 → thread가 `failed`(예외 타입 이름만 기록) | 폴백 경로 없음 |
+| Drive 변경 감지 방식 | polling(기본 60초). Drive push 알림(Changes API watch)은 공개 HTTPS 주소가 필요해 데모에서는 안 씀 | 업로드 후 최대 1주기 지연 |
+| 체크포인트 enum 직렬화 경고 | `SalaryPosition`·`FinalDecision`을 체크포인트에서 읽을 때 LangGraph가 "unregistered type" 경고를 냄. 이후 버전에서 차단 예정 | `allowed_msgpack_modules` 등록 또는 문자열로 저장 필요 |
 | 테스트 DB | 통합 테스트가 개발용 DB(`DATABASE_URL`)를 같이 씀 → 화면 목록에 테스트 기록(C001)이 보임 | 별도 테스트 DB 분리 필요 |
 
 ## 5. 변경 파일
 
 - 도메인
-  - `src/screening/domain/`: `enums.py`, `state.py`, `policies.py`, `service/ports.py`, `repository/thread_owner_repository.py`
+  - `src/screening/domain/`: `enums.py`, `state.py`, `policies.py`, `service/ports.py`, `repository/thread_owner_repository.py`, `repository/inbox_claim_repository.py`
 - 그래프
   - `src/screening/infrastructure/langgraph/`: `screening_graph.py`, `schemas.py`, `fake_llm.py`
   - `nodes/`: `doc_verify`, `salary_check`, `reviews`, `supervisor_reconcile`, `build_card`, `approval_publish`, `routing`, `common`
@@ -142,22 +159,22 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
     - `prompts/local_prompts.py`
     - `mcp/fakes.py`
     - `mcp/salary_band_mcp.py`
-    - `repositories/thread_owner.py`
+    - `repositories/thread_owner.py`, `repositories/inbox_claim.py`
     - `mcp/drive_mcp.py`, `mcp/notion_mcp.py`
   - `src/shared/infra/google_auth.py`, `scripts/google_oauth_login.py`, `scripts/run_notion_mcp.sh`
   - `src/salary_mcp_server/server.py`
 - 앱
   - `src/main.py`
   - `src/wiring/__init__.py`, `src/wiring/screening.py`
-  - `src/screening/application/service.py`
+  - `src/screening/application/service.py`, `src/screening/application/inbox_poller.py`
   - `src/screening/presentation/`: `schemas.py`, `dependencies.py`, `routers/v1/router.py`, `routers/web.py`, `templates/*.html`
 - 공통
   - `src/shared/core/config.py`, `src/shared/core/exceptions.py`
   - `src/shared/infra/observability.py`
 - 테스트
-  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`
+  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`
   - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`
-  - `tests/integration/`: `test_api.py`, `test_salary_mcp.py`
+  - `tests/integration/`: `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
 - 스크립트
   - `scripts/demo/state_flow.py`, `scripts/demo/run_real_llm.py`
 - 설정·문서

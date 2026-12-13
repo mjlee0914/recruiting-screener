@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     google_cloud_client_secret: SecretStr | None = None
     google_token_path: Path = REPO_ROOT / ".secrets" / "google_token.json"
     drive_files_path: Path = REPO_ROOT / ".secrets" / "drive_files.json"  # 가명 → Drive 파일 ID (데모용)
+    # 접수함 polling: 폴더 ID가 있고 RESUME_SOURCE=drive일 때만 켜짐
+    drive_inbox_folder_id: str | None = None
+    drive_inbox_owner: str = "demo"  # 자동 시작한 심사의 소유자 (화면 로그인 사용자와 같아야 보임)
+    drive_poll_interval_s: float = 60.0
 
     # ── Notion MCP (직접 띄운 @notionhq/notion-mcp-server --transport http) ──
     notion_mcp_url: str = "http://127.0.0.1:3000/mcp"

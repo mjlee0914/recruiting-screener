@@ -21,6 +21,24 @@ class ResumeSourcePort(Protocol):
     async def fetch(self, file_ref: str) -> ResumeFile: ...
 
 
+# ── 접수함 폴더 감시 (Drive polling) ──
+@dataclass(frozen=True)
+class InboxFile:
+    file_id: str
+    title: str  # 파일 이름. 실제 이력서는 이름이 들어 있을 수 있어 가명·로그에 쓰지 않는다
+    mime_type: str
+
+
+class ResumeInboxPort(Protocol):
+    async def list_files(self) -> list[InboxFile]:
+        """접수함 폴더의 파일 목록 (이력서 PDF + 같은 이름의 지원서 JSON)."""
+        ...
+
+    async def read_application(self, file_id: str) -> dict:
+        """지원서 JSON 내용 (D14: 지원서상 경력·희망 연봉·입사 가능 시점)."""
+        ...
+
+
 # ── 연봉 밴드 비교 (Streamable HTTP MCP, D13) ──
 @dataclass(frozen=True)
 class SalaryComparison:

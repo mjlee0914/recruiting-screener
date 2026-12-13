@@ -3,6 +3,7 @@
 데모 로그인: /demo/login?user=alice → demo_user 쿠키. (실제 인증 아님)
 """
 import json
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -21,6 +22,7 @@ from src.shared.core.config import get_settings
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")
 router = APIRouter(include_in_schema=False)
+KST = timezone(timedelta(hours=9))
 
 DECISION_LABELS = {
     "PASS": "합격 권고",
@@ -86,8 +88,31 @@ async def candidates(
     return TEMPLATES.TemplateResponse(
         request,
         "candidates.html",
-        {"user": user, "dossiers": dossiers, "samples": list(_synthetic_applications())},
+        {
+            "user": user,
+            "dossiers": dossiers,
+            "samples": list(_synthetic_applications()),
+            "inbox": _inbox_view(service, user),
+            "auto_refresh": service.inbox_poller is not None or any(d["status"] == "running" for d in dossiers),
+        },
     )
+
+
+def _inbox_view(service, user: str) -> dict | None:
+    """Drive 접수함 상태 (개수·시각·오류 코드만). 접수함 소유자에게만 보여 준다."""
+    poller = service.inbox_poller
+    if poller is None or poller.owner_id != user:
+        return None
+    st = poller.status
+    checked = st.last_checked_at.astimezone(KST).strftime("%H:%M:%S") if st.last_checked_at else None
+    return {
+        "checked": checked,
+        "interval": int(poller.interval_s),
+        "started": st.started,
+        "waiting": st.waiting_for_form,
+        "invalid": st.invalid_form,
+        "error": st.last_error,
+    }
 
 
 @router.post("/candidates")

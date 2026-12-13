@@ -4,6 +4,19 @@
 <h1>백엔드 개발자 (경력 2~6년)</h1>
 <p class="muted">합성 데이터 데모 · 사진·이름 없이 가명으로만 표시합니다</p>
 
+{% if inbox %}
+<section class="panel">
+  <h2>Google Drive 접수함</h2>
+  <p>
+    {% if inbox.checked %}마지막 확인 {{ inbox.checked }} ({{ inbox.interval }}초마다 확인){% else %}첫 확인을 기다리는 중{% endif %}
+    · 자동으로 시작한 심사 {{ inbox.started }}건
+  </p>
+  {% if inbox.waiting %}<p class="warn">지원서 JSON이 아직 없는 이력서 {{ inbox.waiting }}건: 이력서와 같은 이름의 .json을 올리면 심사를 시작합니다.</p>{% endif %}
+  {% if inbox.invalid %}<p class="bad">지원서 JSON 형식이 맞지 않는 이력서 {{ inbox.invalid }}건: declared_years_of_exp 등 필드를 확인하세요.</p>{% endif %}
+  {% if inbox.error %}<p class="bad">Drive 확인 실패 ({{ inbox.error }}). 다음 주기에 다시 시도합니다.</p>{% endif %}
+</section>
+{% endif %}
+
 <section class="panel">
   <h2>심사 시작</h2>
   <form method="post" action="/candidates">
@@ -46,4 +59,13 @@
   <p class="muted">아직 심사한 지원자가 없습니다. 위에서 합성 지원자를 골라 심사를 시작하세요.</p>
   {% endif %}
 </section>
+{% if auto_refresh %}
+<script>
+  // 새 이력서·진행 상태를 반영하려고 15초마다 새로 고침. 입력 중이면 건너뜀.
+  setInterval(() => {
+    const el = document.activeElement;
+    if (!el || !["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(el.tagName)) location.reload();
+  }, 15000);
+</script>
+{% endif %}
 {% endblock %}

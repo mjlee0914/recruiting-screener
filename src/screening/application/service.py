@@ -49,6 +49,7 @@ class ScreeningService:
     run_config: dict = field(default_factory=dict)  # 예: Langfuse callbacks
     _tasks: dict[str, asyncio.Task] = field(default_factory=dict)
     _failed: dict[str, str] = field(default_factory=dict)  # thread_id → 오류 코드 (원문 아님)
+    inbox_poller: object | None = None  # Drive 접수함 감시 (켜져 있을 때만). 화면에 상태 표시용
 
     def _config(self, thread_id: str) -> dict:
         return {**self.run_config, "configurable": {"thread_id": thread_id}}

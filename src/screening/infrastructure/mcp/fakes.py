@@ -9,6 +9,7 @@ import yaml
 
 from src.screening.domain.policies import SalaryBand, classify_salary, find_band
 from src.screening.domain.service.ports import (
+    InboxFile,
     PublishedCard,
     ResumeFile,
     SalaryComparison,
@@ -82,3 +83,27 @@ class FakeCardPublisher:
         url = f"https://notion.fake/screening/{idempotency_key}"
         self._pages[idempotency_key] = url
         return PublishedCard(url=url, created=True)
+
+
+class FakeResumeInbox:
+    """접수함 대역. 테스트에서 add_pdf/add_form으로 '업로드'를 흉내 낸다."""
+
+    def __init__(self):
+        self.files: list[InboxFile] = []
+        self.forms: dict[str, dict] = {}
+        self.fail = False
+
+    def add_pdf(self, file_id: str, title: str) -> None:
+        self.files.append(InboxFile(file_id, title, "application/pdf"))
+
+    def add_form(self, file_id: str, title: str, data: dict) -> None:
+        self.files.append(InboxFile(file_id, title, "application/json"))
+        self.forms[file_id] = data
+
+    async def list_files(self) -> list[InboxFile]:
+        if self.fail:
+            raise ResumeSourceError("drive mcp unavailable")
+        return list(self.files)
+
+    async def read_application(self, file_id: str) -> dict:
+        return self.forms[file_id]

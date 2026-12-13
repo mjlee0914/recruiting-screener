@@ -13,6 +13,7 @@ import yaml
 
 from src.screening.domain.service.ports import (
     CardPublisherPort,
+    ResumeInboxPort,
     ResumeSourcePort,
     SalaryBandPort,
 )
@@ -73,20 +74,33 @@ def build_card_publisher(settings: Settings) -> CardPublisherPort:
     return FakeCardPublisher()
 
 
+def _google_tokens(settings: Settings):
+    from src.shared.infra.google_auth import GoogleTokenProvider
+
+    if not (settings.google_cloud_client_id and settings.google_cloud_client_secret):
+        raise ValueError("RESUME_SOURCE=drive에는 GOOGLE_CLOUD_CLIENT_ID/SECRET이 필요합니다")
+    return GoogleTokenProvider(
+        settings.google_cloud_client_id,
+        settings.google_cloud_client_secret.get_secret_value(),
+        settings.google_token_path,
+    )
+
+
 def build_resume_source(settings: Settings) -> ResumeSourcePort:
     if settings.resume_source == "drive":
         from src.screening.infrastructure.mcp.drive_mcp import DriveMcpResumeSource
-        from src.shared.infra.google_auth import GoogleTokenProvider
 
-        if not (settings.google_cloud_client_id and settings.google_cloud_client_secret):
-            raise ValueError("RESUME_SOURCE=drive에는 GOOGLE_CLOUD_CLIENT_ID/SECRET이 필요합니다")
-        tokens = GoogleTokenProvider(
-            settings.google_cloud_client_id,
-            settings.google_cloud_client_secret.get_secret_value(),
-            settings.google_token_path,
-        )
-        return DriveMcpResumeSource(tokens)
+        return DriveMcpResumeSource(_google_tokens(settings))
     return FakeResumeSource(settings.data_dir)
+
+
+def build_resume_inbox(settings: Settings) -> ResumeInboxPort | None:
+    """접수함 폴더 감시. RESUME_SOURCE=drive이고 DRIVE_INBOX_FOLDER_ID가 있을 때만 켠다."""
+    if settings.resume_source != "drive" or not settings.drive_inbox_folder_id:
+        return None
+    from src.screening.infrastructure.mcp.drive_mcp import DriveMcpInbox
+
+    return DriveMcpInbox(_google_tokens(settings), settings.drive_inbox_folder_id)
 
 
 def build_llm(settings: Settings, role_spec: dict) -> ScreeningLLMPort:
