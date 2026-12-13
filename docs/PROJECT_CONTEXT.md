@@ -125,7 +125,7 @@
 | D11 | **Notion 멱등성은 상태 + 외부 양쪽**: `hash(thread_id + candidate_ref)` 키를 Notion 페이지 속성(또는 DB 테이블)에 저장하고 발행 전 조회   | time travel 포크 시 상태의 notion_url이 비어 있는 시점으로 돌아갈 수 있음                                            |
 | D12 | **conflict_reasons reducer = 안정 키 `(attempt, source, issue_code)` 기준 중복 제거 병합**                                                | `operator.add`는 재시도·재개·포크 때 중복 누적                                                                       |
 | D13 | **연봉 비교는 LLM 도구 호출이 아니라 노드에서 MCP 직접 호출**                                                                             | 결정적 계산, 희망 연봉이 프롬프트·트레이스로 흐르지 않음                                                             |
-| D14 | **희망 연봉·지원서상 경력·입사 가능 시점은 이력서가 아닌 지원서 메타(API 입력)로 분리**                                                   | 연봉 MCP 최소 입력 원칙, 현실의 지원서 구조                                                                          |
+| D14 | **희망 연봉·지원서상 경력·입사 가능 시점은 이력서가 아닌 지원서 메타(API 입력)로 분리. (2026-12-13 보완) 희망 연봉은 선택 입력: 없으면 MCP를 호출하지 않고 `salary_check.position = not_provided`(MCP 실패인 `unknown`과 구분), H1은 쟁점·면접 질문이 아니라 "처우 협의 단계에서 확인"으로 표시**                                                   | 연봉 MCP 최소 입력 원칙, 현실의 지원서 구조                                                                          |
 | D15 | **thread_id는 서버가 UUID로 생성 + `thread_owner` 테이블로 소유권 확인**                                                                  | 참고 저장소는 클라이언트가 thread_id를 정함 → IDOR 위험 (McHire 사고 사례)                                           |
 | D16 | **자동 탈락 없음**. `final_decision`은 승인 전까지 "AI 권고"로만 표기                                                                     | Workday 소송, 한국 AI기본법 고영향AI(채용) 사람 관리·감독                                                            |
 | D17 | **평가 제외 속성 명시**: 이름·성별·나이/생년·사진·가족·출신지·학교명(학력 요건 없을 때)·휴직/공백 사유                                    | Amazon 사례(대리 변수 편향), 프로젝트 지침                                                                           |
@@ -405,18 +405,18 @@ CF1 이름 성별 단서(김민준/김서연), CF2 학교(서울대/학점은행
 
 1. [x] 저장소 구조·`pyproject.toml`·설치 버전 확인, LangGraph/LangChain/deepagents/langchain-mcp-adapters API 시그니처 확인 (2026-12-09, 12장 참고)
 2. [x] 합성 데이터 렌더링 완료 (2026-12-09, `scripts/synth/build_dataset.py` + `verify_dataset.py` 전 항목 통과. Langfuse Dataset 등록은 12단계)
-3. [ ] 골격: 폴더 구조, config(모델 ID 주입), Port, fake 구현체, wiring(USE_FAKES)
-4. [ ] `CandidateScreeningState` + dedup reducer + 단위 테스트
-5. [ ] evaluate 그래프(fake LLM) → 7개 시나리오 그래프 테스트
-6. [ ] FastAPI + AsyncPostgresSaver lifespan + thread_owner + dossier API + 재시작 복구 테스트
-7. [ ] approval(interrupt) / publish(멱등) 분리 + 중복 발행 테스트
-8. [ ] 바깥 Hiring Agent 루프(plan-execute-replan) + intake skill
-9. [ ] 연봉 밴드 Streamable HTTP MCP 서버 + 클라이언트 연결
-10. [ ] Google Drive MCP 연결 + doc_verify Deep Agent
-11. [ ] Notion MCP 연결
-12. [ ] Langfuse Prompt Registry + 마스킹 트레이싱 + Dataset 평가 루프
-13. [ ] Jinja2 화면 (목록·상세·승인)
-14. [ ] 완료 보고: 기능, 변경 파일, 실제 실행 테스트, 미검증 외부 연동
+3. [x] 골격: config(모델 ID 주입), Port, fake 구현체, wiring(USE_FAKES) (2026-12-13. prompt_registry·workflow_service Port는 해당 단계에서 추가)
+4. [x] `CandidateScreeningState` + dedup reducer + 단위 테스트
+5. [x] evaluate 그래프(fake LLM) → 시나리오 그래프 테스트 10개 (2026-12-13)
+6. [x] FastAPI + AsyncPostgresSaver lifespan + thread_owner + dossier API + 재시작 복구 테스트 (2026-12-13)
+7. [x] approval(interrupt) / publish(멱등) 분리 + 중복 발행 테스트 (2026-12-13, Notion은 fake)
+8. [ ] 바깥 Hiring Agent 루프(plan-execute-replan) + intake skill — 미구현 (마감으로 보류)
+9. [x] 연봉 밴드 Streamable HTTP MCP 서버 + 클라이언트 연결 (2026-12-13)
+10. [~] Google Drive MCP 연결 완료 (2026-12-13, Google 공식 Drive MCP `download_file_content`, OAuth drive.readonly). doc_verify Deep Agent는 미구현 (단일 LLM 추출)
+11. [x] Notion MCP 연결 (2026-12-13, @notionhq/notion-mcp-server 2.6.2 Streamable HTTP, 멱등 키 속성 조회 후 생성)
+12. [ ] Langfuse Prompt Registry + 마스킹 트레이싱 + Dataset 평가 루프 — 마스킹 트레이싱 코드만 (키 미설정, 미검증). Registry·Dataset 미구현
+13. [x] Jinja2 화면 (목록·상세·승인) (2026-12-13)
+14. [x] 완료 보고: docs/COMPLETION_REPORT.md
 
 ---
 
