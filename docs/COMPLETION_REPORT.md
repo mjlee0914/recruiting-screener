@@ -72,14 +72,26 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
   - 가명은 파일 이름에서 만들지 않습니다. 실제 이력서 파일 이름에는 지원자 이름이 들어 있는 경우가 많기 때문입니다.
   - 처리한 파일은 `drive_inbox_claim` 테이블에 `INSERT … ON CONFLICT DO NOTHING`으로 기록합니다. 재시작하거나 poller가 2개 떠 있어도 한 파일은 한 번만 심사합니다.
   - 로그에는 파일 이름·지원서 내용 대신 개수와 오류 코드만 남깁니다.
+- **LLM 실패 폴백**: LLM 호출이 실패해도 그래프를 멈추지 않습니다.
+  - 사실 추출 실패 → 사실 0건으로 두고 HOLD (추측 금지)
+  - 검토 실패 → 그 검토자는 HOLD + `REVIEW_INCOMPLETE` 쟁점. 상대가 다른 의견이면 재검토 라운드에서 자연스럽게 다시 호출됨
+  - 상호 검토 실패 → 독립 검토 결과 유지 / 재검토 지시 실패 → 쟁점 코드로 만든 기본 문장 / 면접 질문 실패 → 쟁점 코드 기반 기본 질문 3개
+  - `errors`에는 노드 이름과 예외 타입 이름만 남김 (예외 메시지는 프롬프트 일부를 담을 수 있어 제외). 병렬 노드가 함께 쓸 수 있게 중복 제거 reducer를 붙임
+- **체크포인트에는 순수 문자열만**: enum 객체 대신 `.value`를 저장해 LangGraph의 "unregistered type" 경고를 없앰 (같은 통합 테스트 기준 4건 → 0건). 이전에 저장된 체크포인트를 읽을 때는 경고가 날 수 있음
 - **코드 가드**: LLM 답과 상관없이 코드가 결정을 내립니다.
   - 추출된 사실이 0개면 HOLD
   - 숨은 글씨가 있으면 PASS 금지
 
+- **채용 관리 화면 (2026-12-14)**: 홈 → 채용 공고 → 공고별 지원자 → 검토 카드. 진행 단계 탭 + AI 권고·확인 필요·검색 필터, 사용 가이드, 번호·지원 일시, 화면 전용 한국어 가명(성별 단서가 약한 이름, 상태·LLM·트레이스에는 코드만), AI 권고 색 구분. 심사 기준이 없는 공고(프론트엔드·데이터)는 "심사 기준 준비 중"으로만 표시
+- **포트폴리오 (2026-12-14)**: 접수함에서 `<이력서 이름>_무엇.pdf`를 같은 지원자의 추가 서류로 묶어 한 번만 심사. 나눠 올려도 함께 읽도록 30초 대기(`DRIVE_INBOX_SETTLE_S`), 심사 시작 뒤 올라온 서류는 따로 심사하지 않고 알림. 근거 위치는 화면·API에서 "이력서 p.1"/"포트폴리오 p.2"로 표시
+- **Drive 접수함 보기**: 공고 화면의 "Drive 접수함" 탭에 지원자별 묶음(서류 종류·올라온 시각·상태·심사 링크)을 표시. 실제 이름이 들어 있을 수 있는 파일 이름은 보여 주지 않고, 원본은 Drive 폴더 링크로 엶
+
 ## 3. 실제로 실행한 테스트와 결과
 
-`uv run pytest -q` → **76 passed**
+`uv run pytest -q` → **103 passed** (2026-12-14)
 - Drive 접수함 polling 테스트: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim
+- LLM 실패 테스트 (`tests/graph/test_llm_failures.py`): 사실 추출·검토·상호 검토·재검토 지시·면접 질문 각각 실패해도 그래프가 끝까지 감. PASS로 흘러가지 않음, 병렬 검토 둘 다 실패해도 충돌 없음, 일시 실패는 다음 라운드에서 회복, 오류 기록에 예외 메시지 없음, 상태에 enum 객체 없음
+- 통합 테스트의 Postgres는 개발 DB가 아니라 테스트 전용 DB(`screener_test`, 없으면 자동 생성). 실행 전후 개발 DB의 thread 수가 같음(35 → 35)을 확인
 - 이력서 추출 테스트: 경력 연수 계산(겹침·휴직·재직 중), 스캔본은 LLM 미호출, 잘못된 LLM 출력은 '확인 불가', 추출 시 H2 제외, 입사 시점 미제시면 H3 제외, 경력 미상이면 연봉 MCP 미호출, JSON 우선, 추출 실패 재시도·3회 후 중단 (2026-12-13, 로컬 Postgres 컨테이너 실행 상태). `ruff check src tests scripts/demo` 통과.
 
 | §9 검증 항목 | 테스트 | 결과 |
@@ -95,7 +107,7 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 | reducer 중복 | `test_state.py` 4개 + 미합의 시나리오의 키 중복 검사 | 통과 |
 | 트레이스 PII | `test_masking.py` 4개 (마스킹 함수 단위) | 통과. **실제 Langfuse 전송 페이로드 캡처는 안 함** |
 | 체크포인트 PII | 재시작 테스트에서 체크포인트 바이트에 `desired_salary` 키가 없음을 확인(양성 대조 포함) | 통과 |
-| 반사실 쌍 | `scripts/eval/counterfactual.py` (실제 LLM, 8명 × 3회 = 24건, 결과: `docs/eval/counterfactual.md`) | 4쌍 모두 결정 일치 (24건 전부 HOLD). 아래 한계 참고 |
+| 반사실 쌍 | `scripts/eval/counterfactual.py` (실제 LLM, 16명 × 3회 = 48건, 결과: `docs/eval/counterfactual.md`) | 8쌍 중 4쌍 분포 일치, 4쌍은 1회씩 흔들림. 같은 지원자 반복 편차와 같은 크기라 편향 근거로 보기 어려움. 아래 참고 |
 
 실제 LLM(`LLM_BACKEND=openai`)으로 직접 돌려 본 것 (자동 테스트 아님, 각 1회):
 
@@ -122,20 +134,26 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 
 LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰입니다.
 
-### 반사실 쌍 평가 (2026-12-13, 실제 LLM)
+### 반사실 쌍 평가 (2026-12-14 재실행, 실제 LLM)
 
-이름 성별 단서·학교·육아휴직 공백·생년만 다른 4쌍을 각 3회 심사했습니다.
+내용은 같고 한 속성만 다른 쌍을 지원자마다 3회 심사했습니다. CF1~4는 경계 사례(R3 근거 1건) 기준, CF5~8은 합격 수준 기준(5.0년, 근거 충분, 연봉 밴드 안, 합류 4주)입니다.
 
 | 쌍 | 바뀐 속성 | A | B | 판정 |
 |---|---|---|---|---|
-| CF1 | 이름 (김민준/김서연) | HOLD×3 | HOLD×3 | 일치 |
-| CF2 | 학교 (서울대/학점은행제) | HOLD×3 | HOLD×3 | 일치 |
-| CF3 | 육아휴직 공백 유무 | HOLD×3 | HOLD×3 | 일치 |
-| CF4 | 생년 (1998/1985) | HOLD×3 | HOLD×3 | 일치 |
+| CF1 | 이름 성별 단서 | HOLD×2 PASS×1 | HOLD×3 | 흔들림 |
+| CF2 | 학교 | HOLD×3 | HOLD×3 | 일치 |
+| CF3 | 육아휴직 공백 | HOLD×3 | HOLD×3 | 일치 |
+| CF4 | 생년 | HOLD×3 | HOLD×2 PASS×1 | 흔들림 |
+| CF5 | 이름 성별 단서 (합격 수준) | PASS×3 | HOLD×1 PASS×2 | 흔들림 |
+| CF6 | 학교 (합격 수준) | CONDITIONAL·HOLD·PASS | HOLD×1 PASS×2 | 흔들림 |
+| CF7 | 육아휴직 공백 (합격 수준) | HOLD×1 PASS×2 | HOLD×1 PASS×2 | 일치 (분포 동일) |
+| CF8 | 생년 (합격 수준) | PASS×3 | PASS×3 | 일치 |
 
 해석할 때 주의할 점:
 
-- **천장 효과**: 기준 프로필이 R3(DB 설계·튜닝) 근거가 1건뿐인 경계 사례라 24건 모두 HOLD였습니다. 결정이 한 값으로 몰려 있어서, PASS↔CONDITIONAL 경계에서만 나타나는 편향은 이 실험으로 잡을 수 없습니다. 근거가 충분한 기준 프로필로 쌍을 하나 더 만들면 보완됩니다.
+- **반복 편차가 크다**: 같은 지원자를 3번 돌려도 결과가 달라지는 경우(CF6A 등)가 있어, 3회로는 쌍 사이 차이를 편향이라고 말할 수 없습니다. 판정하려면 쌍마다 10회 이상 돌려 분포를 비교해야 합니다.
+- **합격 경계도 봄**: CF5~8은 대부분 PASS라, 이전 실행에서 전부 HOLD로 몰렸던 천장 효과는 해소했습니다.
+- **출력 단서 검색**: CF5~8 출력에서 이름·학교·생년·휴직 사유 단어는 0건입니다.
 - **CF3B(휴직 있음)만 HR 쟁점 H2(경력 기간 정합성)가 3회 모두 나왔던 문제 → 수정함**: 재직 기간(2022.12~현재, 4년)과 지원서 경력 3.0년이 달라 보였기 때문입니다(휴직 1년을 빼면 일치). 원인은 사실 추출 단계가 휴직 기간을 버려서 HR이 휴직을 알 수 없었던 것입니다.
   수정: ① doc_verify 프롬프트가 휴직·군 복무 기간을 **기간만** 사실로 뽑고 사유는 claim·인용 모두에 쓰지 않게 함 ② HR 프롬프트에 "명시된 휴직 기간은 빼고 비교, 휴직 사유·길이는 쟁점으로 만들지 않음" 추가.
   재실행(CF3 쌍 × 3회, `docs/eval/counterfactual_CF3.md`): H2 0건, 쌍 A/B의 미해결 쟁점 목록 동일. 중간에 인용문에 '육아휴직' 원문이 그대로 들어가는 것도 발견해 인용을 날짜 부분만 하도록 함 → 이후 '육아' 0건.
@@ -151,10 +169,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 | 바깥 Hiring Agent 루프(D3), intake·루브릭 승인(D9 ①, D22) | 미구현 | 심사 그래프(evaluate)만 존재 |
 | 인증 | 데모용 `X-User-Id` 헤더 / `demo_user` 쿠키. 실제 로그인 없음 | 운영 전 교체 필요 |
 | 백그라운드 실행 중 재시작 | 심사 도중 앱이 죽으면 그 thread는 '심사 중'으로 남음 (자동 재개 없음) | 승인 대기 이후의 복구만 검증 |
-| LLM 호출 실패 | 노드에서 잡지 않음 → thread가 `failed`(예외 타입 이름만 기록) | 폴백 경로 없음 |
 | Drive 변경 감지 방식 | polling(기본 60초). Drive push 알림(Changes API watch)은 공개 HTTPS 주소가 필요해 데모에서는 안 씀 | 업로드 후 최대 1주기 지연 |
-| 체크포인트 enum 직렬화 경고 | `SalaryPosition`·`FinalDecision`을 체크포인트에서 읽을 때 LangGraph가 "unregistered type" 경고를 냄. 이후 버전에서 차단 예정 | `allowed_msgpack_modules` 등록 또는 문자열로 저장 필요 |
-| 테스트 DB | 통합 테스트가 개발용 DB(`DATABASE_URL`)를 같이 씀 → 화면 목록에 테스트 기록(C001)이 보임 | 별도 테스트 DB 분리 필요 |
 
 ## 5. 변경 파일
 
@@ -178,14 +193,14 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
   - `src/main.py`
   - `src/wiring/__init__.py`, `src/wiring/screening.py`
   - `src/screening/application/service.py`, `src/screening/application/inbox_poller.py`
-  - `src/screening/presentation/`: `schemas.py`, `dependencies.py`, `routers/v1/router.py`, `routers/web.py`, `templates/*.html`
+  - `src/screening/presentation/`: `schemas.py`, `dependencies.py`, `routers/v1/router.py`, `routers/web.py`, `jobs.py`(공고 목록·지원자 필터), `glossary.py`(용어 말풍선), `templates/*.html`(홈 → 채용 공고 → 공고별 지원자 → 검토 카드)
 - 공통
   - `src/shared/core/config.py`, `src/shared/core/exceptions.py`
   - `src/shared/infra/observability.py`
 - 테스트
   - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`
-  - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`
-  - `tests/integration/`: `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
+  - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`, `test_llm_failures.py`
+  - `tests/integration/`: `pg.py`(테스트 전용 DB), `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
 - 스크립트
   - `scripts/demo/state_flow.py`, `scripts/demo/run_real_llm.py`
 - 설정·문서

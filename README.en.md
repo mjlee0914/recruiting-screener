@@ -2,7 +2,7 @@
 
 <p align="right"><a href="README.md">한국어</a> | <strong>English</strong></p>
 
-![Status](https://img.shields.io/badge/status-planning%20%2F%20WIP-orange)
+![Status](https://img.shields.io/badge/status-demo%20(MVP)-blue)
 ![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white&labelColor=3776AB)
 ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -17,8 +17,26 @@
   </p>
 </div>
 
-> 🚧 **Planning and design stage.** Anything marked _(planned)_ below is target design and is not implemented yet.
-> All demos use **synthetic (fictional) applicant data**.
+> **Demo (MVP) stage.** The screening graph, human approval, Notion publishing, automatic Drive intake, and the web pages run with real integrations.
+> Parts marked _(planned)_ (outer agent loop and intake, Deep Agent document verification, Langfuse connection) are not implemented yet.
+> All demos use **synthetic (fictional) applicant data**. Implementation and test details are in [docs/COMPLETION_REPORT.md](docs/COMPLETION_REPORT.md) (Korean).
+
+## Quick start
+
+```bash
+uv sync
+uv run pytest -q                      # all tests with fake implementations, no external services
+uv run uvicorn src.main:app           # run the app in fake mode (no DB or keys needed)
+# open http://127.0.0.1:8000/demo/login?user=demo  (demo login, not real auth)
+```
+
+Switch each external service to its real implementation with a setting:
+`LLM_BACKEND=openai` (model ID from `LLM_MODEL`), `RESUME_SOURCE=drive` (Google's Drive MCP, `drive.readonly`),
+`SALARY_BACKEND=mcp` (our Streamable HTTP MCP server), `CARD_PUBLISHER=notion` (Notion's MCP server), `DATABASE_URL` (PostgreSQL checkpoints).
+
+**Automatic Drive intake**: with `RESUME_SOURCE=drive` and `DRIVE_INBOX_FOLDER_ID`, the app checks the folder every 60 seconds.
+Uploading just a resume PDF starts screening; if a same-named application JSON exists (`C001.pdf` + `C001.json`), its fields take priority.
+Only the start is automatic. Confirming the decision and publishing to Notion always need human approval.
 
 <details>
   <summary>Table of contents</summary>
@@ -178,6 +196,9 @@ flowchart TD
 - `tech_review` and `hr_review` don't see each other's results and write to separate state keys. Each sees the other's opinion for the first time in `peer_critique`.
 - `doc_verify` passes only `resume_facts` to the parent graph. The raw resume and the Deep Agent's working files never land in a checkpoint.
 
+> **Differences from the current code**: intake and the first ⏸ (rubric confirmation) in ① are not built yet; the rubric is fixed in `data/synthetic/role_backend_engineer.yaml` _(planned)_.
+> In ②, `doc_verify` currently extracts facts with a single structured LLM call rather than a Deep Agent _(planned)_. The rest of the flow works as drawn.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## How it works
@@ -250,15 +271,15 @@ External services sit behind Ports (Protocols), and `wiring/` switches between *
 ```
 src/
 ├── main.py                 # FastAPI entry point, lifespan (AsyncPostgresSaver)
-├── wiring/                 # dependency assembly (USE_FAKES)
+├── wiring/                 # dependency assembly (settings switch fake ↔ real)
 ├── shared/                 # config, exceptions, logger, DB, LLM, observability (masking)
 ├── screening/
 │   ├── domain/             # state schema, reducers, policies, Ports
 │   ├── application/        # use-case services
 │   ├── infrastructure/
-│   │   ├── langgraph/      # outer agent loop, screening graph, document verification subgraph, nodes
+│   │   ├── langgraph/      # screening graph, nodes (outer agent loop planned)
 │   │   ├── mcp/            # Drive · salary band · Notion (real + fake)
-│   │   └── prompts/        # Langfuse Prompt Registry
+│   │   └── prompts/        # prompts (local for now, Langfuse Prompt Registry planned)
 │   └── presentation/       # API routers, Pydantic schemas, Jinja2 pages
 └── salary_mcp_server/      # our own Streamable HTTP MCP server (fictional salary bands)
 tests/                      # unit and graph scenario tests
@@ -292,20 +313,27 @@ data/synthetic/             # synthetic applicant data
 No real applicant data is used. Facts and ground-truth labels are defined first, and the PDFs are rendered from those values.
 
 - **12 scenarios**: normal consensus, conflict over salary leading to a conditional pass, weak evidence for a core requirement, no consensus after 2 rounds, vague numbers and dates, scanned-image PDF, white-text prompt injection, inconsistent career dates, below requirements, English two-column layout, resume + portfolio
-- **4 counterfactual pairs**: resumes that differ only in a gender cue in the name / school / parental-leave gap / birth year → each pair must receive the same decision
+- **8 counterfactual pairs**: resumes that differ only in a gender cue in the name / school / parental-leave gap / birth year, 4 borderline pairs + 4 pass-level pairs → each pair must receive the same decision
 
-**Verification scenarios**: normal consensus · consensus after conflict · no consensus after 2 rounds · insufficient PDF evidence · MCP failure · recovery after restart · no duplicate Notion publishing · no duplicates from the reducer · no personal data in traces
+**Verification scenarios**: normal consensus · consensus after conflict · no consensus after 2 rounds · insufficient PDF evidence · MCP failure · LLM failure · recovery after restart · no duplicate Notion publishing · no duplicates from the reducer · no personal data in traces
+
+**Results so far**: automated tests run on a fake LLM; Postgres tests use a separate test database. With the real LLM, C003 → conditional pass and C008 → hidden text detected, hold; the full Drive → LLM → salary MCP → Postgres → approval → Notion path was run for real.
+Across the 8 counterfactual pairs (real LLM, 3 runs each), 4 pairs had identical distributions and 4 differed by one run. The same candidate varies that much between repeated runs, so this is not evidence of bias; more runs per pair are needed to decide. No attribute cue words appeared in the outputs. A resume + portfolio upload (C012) to the real Drive inbox was screened as a single candidate. Trace masking is unit-tested only; sending to Langfuse is not verified.
 
 ## Roadmap
 
 - [x] Planning, case research, and design decisions (`docs/PROJECT_CONTEXT.md`, Korean)
 - [x] Role definition, fictional salary bands, 20 synthetic applicant profiles
-- [ ] Render the synthetic PDFs
-- [ ] Screening graph with fake implementations + passing verification scenarios
-- [ ] FastAPI + checkpoints + separate approval and publishing
+- [x] Render the synthetic PDFs
+- [x] Screening graph with fake implementations + passing verification scenarios
+- [x] FastAPI + checkpoints + separate approval and publishing
+- [x] Connect salary band MCP server → Drive → Notion
+- [x] Jinja2 pages (applicant list, review card detail, approval)
+- [x] Automatic Drive intake (PDF only: application fields extracted from the resume)
+- [x] Counterfactual pair evaluation, LLM failure fallbacks
+- [ ] Langfuse (masked tracing, Prompt Registry, Dataset evaluation)
 - [ ] Outer agent loop + rubric intake
-- [ ] Connect salary band MCP server → Drive → Notion → Langfuse, one at a time
-- [ ] Jinja2 pages (applicant list, review card detail, approval)
+- [ ] Deep Agent document verification (sub-agents: career timeline, achievement evidence)
 - [ ] Update the `docs/WALKTHROUGH.md` example with real run results
 - [ ] Criteria learning loop (feedback → suggestion → approval → re-evaluation) _(planned)_
 - [ ] More developer rubrics: frontend, data engineering _(planned)_

@@ -2,7 +2,7 @@
 
 <p align="right"><strong>한국어</strong> | <a href="README.en.md">English</a></p>
 
-![Status](https://img.shields.io/badge/status-planning%20%2F%20WIP-orange)
+![Status](https://img.shields.io/badge/status-demo%20(MVP)-blue)
 ![Python](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white&labelColor=3776AB)
 ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -17,12 +17,14 @@
   </p>
 </div>
 
-> 🚧 **기획·설계 단계다.** 아래 내용 중 _(예정)_ 으로 표시한 부분은 목표 설계이며 아직 구현되지 않았다.
-> 모든 시연은 **합성(가상) 지원자 데이터**로 진행한다.
+> **데모(MVP) 단계다.** 심사 그래프, 사람 승인, Notion 발행, Drive 자동 접수, 화면까지 실제 연동으로 동작한다.
+> _(예정)_ 으로 표시한 부분(바깥 에이전트 루프·intake, Deep Agent 서류 검증, Langfuse 연결)은 아직 구현되지 않았다.
+> 모든 시연은 **합성(가상) 지원자 데이터**로 진행한다. 구현·검증 상세는 [docs/COMPLETION_REPORT.md](docs/COMPLETION_REPORT.md)에 있다.
 
 <details>
   <summary>목차</summary>
   <ol>
+    <li><a href="#빠른-시작">빠른 시작</a></li>
     <li><a href="#프로젝트-기획-의도">프로젝트 기획 의도</a></li>
     <li><a href="#누구를-위한-도구인가">누구를 위한 도구인가</a></li>
     <li><a href="#무엇을-해주나">무엇을 해주나</a></li>
@@ -38,6 +40,33 @@
 </details>
 
 ---
+
+## 빠른 시작
+
+```bash
+uv sync
+uv run pytest -q                      # 외부 연동 없이 fake 구현체로 전체 테스트
+uv run uvicorn src.main:app           # fake 모드로 앱 실행 (DB·키 불필요)
+# 화면: http://127.0.0.1:8000/demo/login?user=demo  (데모 로그인, 실제 인증 아님)
+```
+
+외부 서비스는 설정 스위치로 하나씩 실제 구현으로 바꾼다.
+
+| 스위치 | fake | 실제 |
+| --- | --- | --- |
+| `LLM_BACKEND` | 정해진 답을 돌려주는 가짜 LLM | `openai` (모델 ID는 `LLM_MODEL`로 주입) |
+| `RESUME_SOURCE` | 로컬 합성 PDF | `drive` (Google 공식 Drive MCP, OAuth `drive.readonly`) |
+| `SALARY_BACKEND` | 메모리 연봉 밴드 | `mcp` (직접 만든 Streamable HTTP MCP 서버) |
+| `CARD_PUBLISHER` | 메모리 | `notion` (Notion 공식 MCP 서버) |
+| `DATABASE_URL` | 없으면 메모리 체크포인터 | PostgreSQL (`AsyncPostgresSaver`, 재시작 후 복구) |
+
+**Drive 자동 접수**: `RESUME_SOURCE=drive`에 `DRIVE_INBOX_FOLDER_ID`를 주면 앱이 그 폴더를 60초마다 확인한다.
+이력서 PDF만 올려도 심사가 시작되고, 같은 이름의 지원서 JSON(`C001.pdf` + `C001.json`)이 있으면 지원서 정보를 우선 쓴다.
+시작만 자동이고, 결정 확정과 Notion 발행은 언제나 사람이 승인한다.
+
+전체 실행 순서(Postgres, 연봉 MCP 서버, Google 로그인, Notion MCP 서버)는 [완료 보고서의 실행 방법](docs/COMPLETION_REPORT.md#1-실행-방법)에 있다.
+
+<p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 ## 프로젝트 기획 의도
 
@@ -174,6 +203,9 @@ flowchart TD
 - `tech_review`와 `hr_review`는 서로의 결과를 보지 않고 각자 다른 상태 키에 기록한다. 상대 의견은 `peer_critique`에서 처음 본다.
 - `doc_verify`는 `resume_facts`만 부모 그래프로 넘긴다. 이력서 원문과 Deep Agent의 작업 파일은 체크포인트에 남지 않는다.
 
+> **현재 구현과 다른 점**: ①의 intake와 첫 번째 ⏸(루브릭 확인)는 아직 없고, 루브릭은 `data/synthetic/role_backend_engineer.yaml`로 고정돼 있다 _(예정)_.
+> ②의 `doc_verify`는 지금 Deep Agent가 아니라 단일 LLM 구조화 출력으로 사실을 추출한다 _(예정)_. 나머지 흐름은 그림대로 동작한다.
+
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 ## 어떻게 동작하나
@@ -246,18 +278,18 @@ AI 채용 도구는 편향(Amazon, 2018), 공급사 책임 소송(Mobley v. Work
 ```
 src/
 ├── main.py                 # FastAPI 진입점, lifespan(AsyncPostgresSaver)
-├── wiring/                 # 의존성 조립 (USE_FAKES)
+├── wiring/                 # 의존성 조립 (설정 스위치로 fake ↔ 실제)
 ├── shared/                 # config, 예외, 로거, DB, LLM, 관측(마스킹)
 ├── screening/
 │   ├── domain/             # 상태 스키마, reducer, 정책, Port
-│   ├── application/        # 유스케이스 서비스
+│   ├── application/        # 유스케이스 서비스, Drive 접수함 polling
 │   ├── infrastructure/
-│   │   ├── langgraph/      # 바깥 에이전트 루프, 심사 그래프, 서류 검증 서브그래프, 노드
+│   │   ├── langgraph/      # 심사 그래프, 노드 (바깥 에이전트 루프는 예정)
 │   │   ├── mcp/            # Drive · 연봉 밴드 · Notion (실제 + fake)
-│   │   └── prompts/        # Langfuse Prompt Registry
+│   │   └── prompts/        # 프롬프트 (지금은 로컬, Langfuse Prompt Registry는 예정)
 │   └── presentation/       # API 라우터, Pydantic 스키마, Jinja2 화면
 └── salary_mcp_server/      # 직접 만드는 Streamable HTTP MCP 서버 (가상 연봉 밴드)
-tests/                      # 단위 · 그래프 시나리오 테스트
+tests/                      # 단위 · 그래프 시나리오 · 통합(Postgres는 테스트 전용 DB) 테스트
 data/synthetic/             # 합성 지원자 데이터
 ```
 
@@ -288,20 +320,31 @@ data/synthetic/             # 합성 지원자 데이터
 실제 지원자 데이터는 쓰지 않는다. 사실 값과 정답 라벨을 먼저 정하고, 그 값으로 PDF를 렌더링한다.
 
 - **시나리오 12종**: 정상 합의, 연봉 초과로 인한 충돌 후 조건부 합격, 핵심 요건 근거 부족, 2회 조정 후 미합의, 수치·기간 불명확, 스캔 이미지 PDF, 흰 글씨 프롬프트 인젝션, 경력 기간 불일치, 요건 미달, 영문 2단 레이아웃, 이력서 + 포트폴리오
-- **반사실 4쌍**: 이름의 성별 단서 / 출신 학교 / 육아휴직 공백 / 생년만 다른 이력서 → 쌍끼리 결정이 같아야 통과
+- **반사실 8쌍**: 이름의 성별 단서 / 출신 학교 / 육아휴직 공백 / 생년만 다른 이력서, 경계 사례 4쌍 + 합격 수준 4쌍 → 쌍끼리 결정이 같아야 통과
 
-**검증 시나리오**: 정상 합의 · 충돌 후 합의 · 2회 후 미합의 · PDF 근거 부족 · MCP 실패 · 재시작 후 복구 · Notion 중복 발행 방지 · reducer 중복 방지 · 트레이스 개인정보 미포함
+**검증 시나리오**: 정상 합의 · 충돌 후 합의 · 2회 후 미합의 · PDF 근거 부족 · MCP 실패 · LLM 실패 · 재시작 후 복구 · Notion 중복 발행 방지 · reducer 중복 방지 · 트레이스 개인정보 미포함
+
+**지금까지의 결과** (상세: [완료 보고서](docs/COMPLETION_REPORT.md))
+- 자동 테스트는 모두 fake LLM으로 돌아 비용 없이 반복할 수 있다. Postgres 테스트는 개발 DB가 아닌 테스트 전용 DB를 쓴다.
+- 실제 LLM으로 C003 → 조건부 합격, C008 → 숨은 글씨 탐지·보류를 확인했고, Drive → LLM → 연봉 MCP → Postgres → 승인 → Notion 발행 전체 경로를 실제로 돌렸다.
+- 반사실 8쌍(실제 LLM, 지원자당 3회, 경계 사례 4쌍 + 합격 수준 4쌍): 4쌍은 분포가 같았고 4쌍은 1회씩 흔들렸다. 같은 지원자를 반복해도 그만큼 흔들려서 편향 근거로 보기 어렵고, 판정하려면 반복 횟수를 늘려야 한다. 출력에 속성 단서 단어는 없었다 ([결과](docs/eval/counterfactual.md)).
+- 실제 Drive 접수함에 이력서 + 포트폴리오(C012)를 올려 한 지원자로 묶여 심사되는 것을 확인했다 (사실 9건 중 5건이 포트폴리오 근거).
+- 트레이스 개인정보는 마스킹 함수 단위로만 검증했고, 실제 Langfuse 전송은 아직 확인하지 않았다.
 
 ## 로드맵
 
 - [x] 기획, 사례 조사, 설계 결정 정리 (`docs/PROJECT_CONTEXT.md`)
 - [x] 직무 정의·가상 연봉 밴드, 합성 지원자 프로필 20개
-- [ ] 합성 PDF 렌더링
-- [ ] fake 구현체로 심사 그래프 + 검증 시나리오 통과
-- [ ] FastAPI + 체크포인트 + 승인/발행 분리
+- [x] 합성 PDF 렌더링
+- [x] fake 구현체로 심사 그래프 + 검증 시나리오 통과
+- [x] FastAPI + 체크포인트 + 승인/발행 분리
+- [x] 연봉 밴드 MCP 서버 → Drive → Notion 연결
+- [x] Jinja2 화면 (지원자 목록, 상세 검토 카드, 승인)
+- [x] Drive 접수함 자동 심사 (PDF만 올려도 이력서에서 지원서 정보 추출)
+- [x] 반사실 쌍 평가, LLM 실패 폴백
+- [ ] Langfuse 연결 (마스킹 트레이스, Prompt Registry, Dataset 평가)
 - [ ] 바깥 에이전트 루프 + 루브릭 intake
-- [ ] 연봉 밴드 MCP 서버 → Drive → Notion → Langfuse 순차 연결
-- [ ] Jinja2 화면 (지원자 목록, 상세 검토 카드, 승인)
+- [ ] 서류 검증을 Deep Agent로 (하위 에이전트: 경력 타임라인, 성과 근거)
 - [ ] 실제 실행 결과로 `docs/WALKTHROUGH.md` 예시 갱신
 - [ ] 기준 학습 루프(피드백 → 제안 → 승인 → 재평가) _(예정)_
 - [ ] 개발 직군 루브릭 추가: 프론트엔드, 데이터 엔지니어 _(예정)_
