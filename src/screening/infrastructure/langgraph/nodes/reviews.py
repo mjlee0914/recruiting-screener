@@ -1,0 +1,93 @@
+"""교차 검토 노드: tech_review ∥ hr_review (독립) → peer_critique (서로의 쟁점 검토).
+
+독립성(D6): 각 검토자 payload에는 상대 검토 결과를 넣지 않는다. 서로 다른 상태 키에 기록한다.
+payload에는 가명·추출된 사실·코드만 넣는다 (이름·원문·희망 연봉 없음).
+"""
+from src.screening.domain.enums import ConflictSource
+from src.screening.domain.state import CandidateScreeningState
+from src.screening.infrastructure.langgraph.nodes.common import conflict
+from src.screening.infrastructure.langgraph.schemas import (
+    ReviewerRole,
+    ReviewOut,
+    ScreeningLLMPort,
+)
+
+
+def _payload(role: ReviewerRole, state: CandidateScreeningState, role_spec: dict) -> dict:
+    facts = state["resume_facts"]
+    common = {
+        "round": state.get("reconciliation_attempts", 0),
+        "feedback": state.get("review_feedback"),
+        "target_role": state["target_role"],
+        "facts": facts["facts"],
+        "missing": facts["missing"],
+        "injection_flag_count": len(facts["injection_flags"]),
+        "excluded_from_evaluation": role_spec.get("excluded_from_evaluation", []),
+    }
+    if role == "tech":
+        return {**common, "requirements": role_spec.get("requirements", {})}
+    return {
+        **common,
+        "hr_checks": role_spec.get("hr_checks", []),
+        "years_of_exp": state["years_of_exp"],
+        "available_in_weeks": state.get("available_in_weeks"),
+        "salary_check": state["salary_check"],
+    }
+
+
+def _to_conflicts(attempt: int, source: ConflictSource, result: ReviewOut) -> list:
+    return [
+        conflict(attempt, source, i.issue_code, i.summary, i.evidence_quote, i.location, i.resolved)
+        for i in result.issues
+    ]
+
+
+def allowed_codes(role: ReviewerRole, role_spec: dict) -> set[str]:
+    """역할별로 낼 수 있는 쟁점 코드. 실무 리드는 R·P, HR은 H만 (LLM이 범위를 넘으면 코드가 버린다)."""
+    if role == "tech":
+        req = role_spec.get("requirements", {})
+        return {r["id"] for r in req.get("required", []) + req.get("preferred", [])}
+    return {h["id"] for h in role_spec.get("hr_checks", [])}
+
+
+def _in_scope(result: ReviewOut, allowed: set[str]) -> ReviewOut:
+    return result.model_copy(update={"issues": [i for i in result.issues if i.issue_code in allowed]})
+
+
+def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
+    source = ConflictSource.TECH if role == "tech" else ConflictSource.HR
+    allowed = allowed_codes(role, role_spec)
+
+    async def reviewer(state: CandidateScreeningState) -> dict:
+        result = _in_scope(await llm.review(role, _payload(role, state, role_spec)), allowed)
+        attempt = state.get("reconciliation_attempts", 0)
+        return {
+            f"{role}_review": result.model_dump(mode="json"),
+            "conflict_reasons": _to_conflicts(attempt, source, result),
+        }
+
+    reviewer.__name__ = f"{role}_review"
+    return reviewer
+
+
+def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
+    tech_allowed, hr_allowed = allowed_codes("tech", role_spec), allowed_codes("hr", role_spec)
+
+    async def peer_critique(state: CandidateScreeningState) -> dict:
+        tech = ReviewOut.model_validate(state["tech_review"])
+        hr = ReviewOut.model_validate(state["hr_review"])
+        # 독립 결과(tech_review/hr_review)는 그대로 두고, 상대를 본 뒤의 결과는 따로 기록
+        tech_after = _in_scope(await llm.critique("tech", own=tech, other=hr), tech_allowed)
+        hr_after = _in_scope(await llm.critique("hr", own=hr, other=tech), hr_allowed)
+        attempt = state.get("reconciliation_attempts", 0)
+        return {
+            "peer_critique": {
+                "tech": tech_after.model_dump(mode="json"),
+                "hr": hr_after.model_dump(mode="json"),
+            },
+            # 같은 키(attempt, source, code)면 dedup reducer가 제자리에서 덮어씀 → 해결 표시 반영
+            "conflict_reasons": _to_conflicts(attempt, ConflictSource.TECH, tech_after)
+            + _to_conflicts(attempt, ConflictSource.HR, hr_after),
+        }
+
+    return peer_critique
