@@ -1,0 +1,84 @@
+"""외부 연동 대역(fake). 네트워크 없이 합성 데이터로 그래프를 돌리기 위한 구현체.
+
+- fail=True로 만들면 일부러 실패한다 → "MCP 실패" 시나리오 테스트용
+- 각 fake는 호출 횟수를 세어서, 테스트가 "정확히 1번 발행" 같은 걸 확인할 수 있게 한다
+"""
+from pathlib import Path
+
+import yaml
+
+from src.screening.domain.policies import SalaryBand, classify_salary, find_band
+from src.screening.domain.service.ports import (
+    PublishedCard,
+    ResumeFile,
+    SalaryComparison,
+)
+from src.shared.core.exceptions import (
+    CardPublishError,
+    ResumeSourceError,
+    SalaryBandError,
+)
+
+
+# ── Drive 대역: 로컬 합성 PDF를 읽는다 ──
+class FakeResumeSource:
+    def __init__(self, data_dir: Path, fail: bool = False):
+        self._data_dir = data_dir.resolve()
+        self._fail = fail
+        self.calls = 0
+
+    async def fetch(self, file_ref: str) -> ResumeFile:
+        self.calls += 1
+        if self._fail:
+            raise ResumeSourceError("fake drive failure")
+        path = (self._data_dir / file_ref).resolve()
+        # data_dir 밖의 파일(../../.env 같은 경로)은 읽지 않는다
+        if not path.is_relative_to(self._data_dir) or not path.is_file():
+            raise ResumeSourceError("file not found")
+        return ResumeFile(file_ref=file_ref, content=path.read_bytes())
+
+
+# ── 연봉 밴드 MCP 대역: 직무 YAML의 가상 밴드로 비교 ──
+def load_bands(role_spec_path: Path) -> list[SalaryBand]:
+    spec = yaml.safe_load(role_spec_path.read_text(encoding="utf-8"))
+    return [SalaryBand(**b) for b in spec["salary_bands"]["bands"]]
+
+
+class FakeSalaryBand:
+    def __init__(self, bands: list[SalaryBand], fail: bool = False):
+        self._bands = bands
+        self._fail = fail
+        self.calls = 0
+
+    async def compare(self, years_of_exp: float, desired_salary: int) -> SalaryComparison:
+        self.calls += 1
+        if self._fail:
+            raise SalaryBandError("fake salary mcp failure")
+        band = find_band(self._bands, years_of_exp)
+        return SalaryComparison(
+            band_level=band.level if band else None,
+            position=classify_salary(band, desired_salary),
+        )
+
+
+# ── Notion 대역: 메모리 dict에 멱등 키 → URL 저장 ──
+class FakeCardPublisher:
+    def __init__(self, fail: bool = False):
+        self._pages: dict[str, str] = {}
+        self._fail = fail
+        self.create_count = 0  # 실제로 새 페이지를 만든 횟수 (중복 발행 테스트의 기준)
+
+    async def find_by_key(self, idempotency_key: str) -> str | None:
+        return self._pages.get(idempotency_key)
+
+    async def publish(self, idempotency_key: str, card: dict) -> PublishedCard:
+        if self._fail:
+            raise CardPublishError("fake notion failure")
+        # 실제 Notion도 이렇게 '먼저 조회 → 없을 때만 생성'으로 구현한다 (D11)
+        existing = self._pages.get(idempotency_key)
+        if existing:
+            return PublishedCard(url=existing, created=False)
+        self.create_count += 1
+        url = f"https://notion.fake/screening/{idempotency_key}"
+        self._pages[idempotency_key] = url
+        return PublishedCard(url=url, created=True)

@@ -1723,6 +1723,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymupdf" },
     { name = "pypdf" },
+    { name = "pyyaml" },
     { name = "uvicorn" },
 ]
 
@@ -1749,6 +1750,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pymupdf", specifier = ">=1.28.2" },
     { name = "pypdf", specifier = ">=7.3.1" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "uvicorn", specifier = ">=0.56.0" },
 ]
 
