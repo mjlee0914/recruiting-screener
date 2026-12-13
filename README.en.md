@@ -21,6 +21,12 @@
 > Parts marked _(planned)_ (outer agent loop and intake, Deep Agent document verification, Langfuse connection) are not implemented yet.
 > All demos use **synthetic (fictional) applicant data**. Implementation and test details are in [docs/COMPLETION_REPORT.md](docs/COMPLETION_REPORT.md) (Korean).
 
+<p align="center">
+  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → filters → Drive inbox → review card" width="900" />
+  <br />
+  <sub>13 fictional resumes (10 applicants) uploaded to a real Drive folder and screened with a real LLM. Names are display-only pseudonyms.</sub>
+</p>
+
 ## Quick start
 
 ```bash
@@ -36,6 +42,8 @@ Switch each external service to its real implementation with a setting:
 
 **Automatic Drive intake**: with `RESUME_SOURCE=drive` and `DRIVE_INBOX_FOLDER_ID`, the app checks the folder every 60 seconds.
 Uploading just a resume PDF starts screening; if a same-named application JSON exists (`C001.pdf` + `C001.json`), its fields take priority.
+Files whose names match after removing words like "resume", "CV", "portfolio", "backend", a year or "v2" (e.g. `Jane_Doe_resume.pdf` + `Jane_Doe_portfolio.pdf`) are **grouped as one applicant** and screened once.
+The app waits 30 seconds so split uploads are read together; documents that arrive after screening starts are not screened separately and are flagged on the page.
 Only the start is automatic. Confirming the decision and publishing to Notion always need human approval.
 
 <details>
@@ -45,6 +53,7 @@ Only the start is automatic. Confirming the decision and publishing to Notion al
     <li><a href="#who-its-for">Who it's for</a></li>
     <li><a href="#what-it-does">What it does</a></li>
     <li><a href="#how-it-works">How it works</a></li>
+    <li><a href="#web-pages">Web pages</a></li>
     <li><a href="#how-it-differs-from-existing-services">How it differs from existing services</a></li>
     <li><a href="#trust-and-safety-by-design">Trust and safety by design</a></li>
     <li><a href="#architecture">Architecture</a></li>
@@ -234,6 +243,24 @@ The full story (15 scenes) is in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) (Kor
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+## Web pages
+
+A recruiting admin for the fictional company **Kantify** (Jinja2). Every number is computed from graph state; the LLM never writes page copy.
+
+| Page | What it shows |
+| --- | --- |
+| Home | One status line (screening, errors, Drive inbox) and the **awaiting approval** table (no., applied at, job, AI recommendation, open issues) |
+| Jobs | Applicant counts per job and stage. Jobs without a rubric (frontend, data) show "rubric in preparation" |
+| Applicants per job | Stage tabs (all, screening, awaiting approval, published, rejected, needs attention), filters for AI recommendation, issues, missing evidence and injection warnings, and search. Usage guide at the top |
+| Drive inbox tab | Document bundles per applicant (resume, portfolio), upload time, state (waiting, started, late documents) and a link to the screening |
+| Review card | AI recommendation, tech lead and HR opinions with evidence locations ("resume p.1", "portfolio p.2"), issues, 3 interview questions, confirm, approve and publish to Notion |
+
+- **Names**: only the pages show Korean pseudonyms (chosen to carry weak gender cues). State, LLM prompts, traces and Notion keep only the `C-xxxx` code.
+- **File names are never shown**: they often contain the applicant's real name, so the inbox tab lists only document types and links to the Drive folder.
+- **Recommendation colors**: pass green, conditional blue, hold red, reject dark red, unresolved purple. Until approved, it is always an "AI recommendation".
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## How it differs from existing services
 
 |                        | AI matching on job platforms          | This project                                                          |
@@ -331,6 +358,9 @@ Across the 8 counterfactual pairs (real LLM, 3 runs each), 4 pairs had identical
 - [x] Jinja2 pages (applicant list, review card detail, approval)
 - [x] Automatic Drive intake (PDF only: application fields extracted from the resume)
 - [x] Counterfactual pair evaluation, LLM failure fallbacks
+- [x] Recruiting admin pages (home, jobs, filters, Drive inbox tab, display-only pseudonyms)
+- [x] Group portfolios and cover letters with the resume; label evidence locations by document type
+- [x] End-to-end Drive → screening check with 10 fictional applicants using real-world file names
 - [ ] Langfuse (masked tracing, Prompt Registry, Dataset evaluation)
 - [ ] Outer agent loop + rubric intake
 - [ ] Deep Agent document verification (sub-agents: career timeline, achievement evidence)
