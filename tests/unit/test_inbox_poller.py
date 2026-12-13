@@ -263,3 +263,29 @@ def test_inbox_view_lists_groups_without_file_names():
         assert f'href="/candidates/{entry.thread_id}"' in page and "이력서 · 포트폴리오 · 지원서" in page
         other = client.get("/jobs/backend-engineer?view=inbox", headers={"X-User-Id": "bob"}).text
         assert "?view=inbox" not in other and "자동 접수" not in other and 'href="/candidates/' not in other
+
+
+def test_group_documents_with_real_world_file_names():
+    """실제 파일 이름 습관: 서류 종류 낱말을 빼고 같은 이름이 남으면 한 지원자 (2026-12-14 실전 테스트에서 발견)."""
+    from src.screening.application.inbox_poller import group_documents, person_key
+    from src.screening.domain.service.ports import InboxFile
+
+    assert person_key("윤재희_이력서.pdf") == person_key("윤재희_포트폴리오.pdf") == "윤재희"
+    assert person_key("이력서_한지원.pdf") == "한지원"
+    assert person_key("남궁현_이력서_2026.pdf") == "남궁현"
+    assert person_key("임도현 resume.pdf") == "임도현"
+    assert person_key("Baek_Seunga_CV.pdf") == "baek_seunga"
+    assert person_key("차유빈_resume_backend_portfolio.pdf") == person_key("차유빈_resume_backend.pdf")
+
+    pdf = "application/pdf"
+    names = ["윤재희_포트폴리오.pdf", "윤재희_이력서.pdf", "문가람_자기소개서.pdf", "문가람_경력기술서.pdf",
+             "서태윤.pdf", "이력서_한지원.pdf", "차유빈_resume_backend.pdf", "차유빈_resume_backend_portfolio.pdf"]
+    groups = group_documents([InboxFile(n, n, pdf) for n in names])
+    as_titles = sorted([f.title for f in docs] for docs in groups.values())
+    assert as_titles == sorted([
+        ["윤재희_이력서.pdf", "윤재희_포트폴리오.pdf"],  # 이력서가 대표, 포트폴리오는 추가 서류
+        ["문가람_경력기술서.pdf", "문가람_자기소개서.pdf"],
+        ["서태윤.pdf"],
+        ["이력서_한지원.pdf"],
+        ["차유빈_resume_backend.pdf", "차유빈_resume_backend_portfolio.pdf"],
+    ])

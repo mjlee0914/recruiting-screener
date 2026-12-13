@@ -7,7 +7,8 @@
 - 추출이 실패하면 claim을 풀어 다음 주기에 다시 시도하고, 같은 파일이 MAX_EXTRACT_FAILURES번 실패하면 멈춘다.
 - 가명은 파일 이름에서 만들지 않는다 (실제 이력서 파일 이름엔 이름이 들어 있곤 함).
   JSON의 candidate_alias(영문·숫자만) 또는 파일 ID 해시로 만든다.
-- 포트폴리오: '<이력서 이름>_무엇.pdf'(예: C012.pdf + C012_portfolio.pdf)는 같은 지원자의 추가 서류로 묶는다.
+- 포트폴리오·자기소개서: 파일 이름에서 서류 종류 낱말(이력서·포트폴리오·resume 등)을 빼고 같은 이름이 남으면
+  같은 지원자의 서류로 묶는다 (예: 윤재희_이력서.pdf + 윤재희_포트폴리오.pdf, C012.pdf + C012_portfolio.pdf).
   한 지원자의 파일이 나눠 올라와도 함께 읽도록, 묶음의 모든 파일이 settle_s초 동안 그대로일 때 시작한다.
   심사가 시작된 뒤 올라온 추가 서류는 따로 심사하지 않고(claim) 개수만 알린다.
 - 로그에는 파일 이름·지원서 내용 대신 개수와 오류 코드만 남긴다.
@@ -16,6 +17,7 @@
 import asyncio
 import hashlib
 import logging
+import re
 import time
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -59,23 +61,46 @@ def _stem(title: str) -> str:
     return title.rsplit(".", 1)[0] if "." in title else title
 
 
+RESUME_WORDS = frozenset({"이력서", "경력기술서", "resume", "cv"})
+# 파일 이름에서 '어떤 서류인지·어떤 직무인지·언제 버전인지'를 나타내는 낱말. 이것들을 빼고 남는 부분이 지원자 열쇠다.
+NOISE_WORDS = RESUME_WORDS | frozenset({
+    "포트폴리오", "portfolio", "자기소개서", "자소서", "cover", "letter", "coverletter", "지원서", "첨부",
+    "백엔드", "backend", "개발자", "developer", "engineer", "신입", "경력", "최종", "final",
+})
+_SPLIT = re.compile(r"[\s_\-.()\[\]]+")
+_VERSION = re.compile(r"(19|20)\d{2}(\d{2}){0,2}|v\d+")
+
+
+def _tokens(stem: str) -> list[str]:
+    return [t for t in _SPLIT.split(stem.lower()) if t]
+
+
+def person_key(title: str) -> str:
+    """'윤재희_이력서', '윤재희_포트폴리오', '이력서_윤재희_2026' → '윤재희'. 남는 게 없으면 이름 전체."""
+    tokens = _tokens(_stem(title))
+    kept = [t for t in tokens if t not in NOISE_WORDS and not _VERSION.fullmatch(t)]
+    return "_".join(kept) or "_".join(tokens)
+
+
+def _main_rank(pdf: InboxFile) -> tuple:
+    """묶음의 대표(이력서) 고르기: 이력서 낱말 있음 → 서류 낱말 없음 → 그 밖(포트폴리오 등)."""
+    tokens = set(_tokens(_stem(pdf.title)))
+    kind = 0 if tokens & RESUME_WORDS else 1 if not tokens & NOISE_WORDS else 2
+    return kind, len(pdf.title), pdf.title
+
+
 def group_documents(pdfs: list[InboxFile]) -> dict[str, list[InboxFile]]:
-    """이력서 file_id → [이력서, 추가 서류...]. '<이력서 이름>_무엇.pdf'는 그 이력서의 추가 서류다.
-    이름이 '_'로 여러 번 이어지면 가장 짧은(맨 앞) 이력서에 묶는다. 추가 서류는 파일 이름 순서."""
-    by_stem = {_stem(p.title): p for p in pdfs}
-
-    def root(stem: str) -> str:
-        found = stem
-        while "_" in stem:
-            stem = stem.rsplit("_", 1)[0]
-            if stem in by_stem:
-                found = stem
-        return found
-
+    """이력서 file_id → [이력서, 추가 서류...]. 서류 종류 낱말(이력서·포트폴리오·자기소개서·resume·CV 등),
+    직무·버전 낱말을 빼고 같은 지원자 열쇠가 남는 파일끼리 묶는다.
+    예: 윤재희_이력서.pdf + 윤재희_포트폴리오.pdf, C012.pdf + C012_portfolio.pdf, 문가람_경력기술서 + 문가람_자기소개서.
+    한계: 같은 폴더에 동명이인이 이름만으로 올리면 한 사람으로 묶인다."""
+    by_key: dict[str, list[InboxFile]] = {}
+    for pdf in pdfs:
+        by_key.setdefault(person_key(pdf.title), []).append(pdf)
     groups: dict[str, list[InboxFile]] = {}
-    for pdf in sorted(pdfs, key=lambda p: (len(_stem(p.title)), p.title)):
-        main = by_stem[root(_stem(pdf.title))]
-        groups.setdefault(main.file_id, []).append(pdf)
+    for docs in by_key.values():
+        main = min(docs, key=_main_rank)
+        groups[main.file_id] = [main] + sorted((d for d in docs if d is not main), key=lambda d: d.title)
     return groups
 
 
