@@ -1,4 +1,5 @@
 """API 요청·응답 Pydantic 스키마. 오류 응답에 내부 예외·이력서 내용을 넣지 않는다."""
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -52,6 +53,7 @@ class DossierResponse(BaseModel):
     thread_id: str
     candidate_alias: str | None
     target_role: str | None
+    applied_at: datetime | None = None  # 접수 시각 (서버 기록)
     years_of_exp: float | None = None
     available_in_weeks: int | None = None
     application_source: Literal["form", "resume"] = "form"  # resume = 지원서 없이 이력서에서 추출
@@ -65,7 +67,9 @@ class DossierResponse(BaseModel):
     salary_band_level: str | None
     tech_review: dict | None
     hr_review: dict | None
+    documents: list[str] = []  # 제출 서류: ["이력서", "포트폴리오"]
     facts: list[dict]
+    portfolio_fact_count: int = 0
     missing: list[str]
     injection_flag_count: int
     conflicts: list[ConflictOut]

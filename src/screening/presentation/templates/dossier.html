@@ -1,111 +1,209 @@
 {% extends "base.html" %}
-{% block title %}{{ d.candidate_alias }} 검토 카드{% endblock %}
+{% set active = "jobs" %}
+{% set job = jobs_by_id.get(d.target_role) %}
+{% block title %}{{ d.display_name }} 검토 카드{% endblock %}
+{% block extra_css %}
+    .profile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 20px; }
+    .profile .who { display: flex; align-items: center; gap: 20px; padding: 28px 30px 22px; }
+    .avatar { width: 64px; height: 64px; border-radius: 16px; background: var(--sunken); border: 1px solid var(--line);
+              display: grid; place-items: center; font-weight: 700; font-size: 18px; color: var(--sub); flex: none; }
+    .profile h1 { font-size: 28px; line-height: 1.25; margin: 0; letter-spacing: -.02em; }
+    .profile .meta { margin: 6px 0 0; color: var(--muted); font-size: 16.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .profile .tabs { position: sticky; top: 0; background: var(--surface); border-radius: 0 0 12px 12px; padding-inline: 30px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+    .card { scroll-margin-top: 70px; }
+    .card h2 { display: flex; align-items: center; gap: 10px; }
+    .item { padding-block: 14px; border-top: 1px solid var(--line); }
+    .item:first-of-type { border-top: 0; padding-top: 0; }
+    .item .t { font-weight: 600; font-size: 16px; }
+    .item .s { color: var(--muted); font-size: 14px; }
+    .item p { margin: 6px 0 0; }
+    .aside { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; position: sticky; top: 16px; }
+    .aside section { padding: 24px 26px; border-top: 1px solid var(--line); }
+    .aside section:first-child { border-top: 0; }
+    .aside .big { font-size: 15px; padding: 3px 14px; }
+    ol.qs { margin: 0; padding-left: 22px; } ol.qs li { margin-bottom: 14px; } ol.qs li:last-child { margin-bottom: 0; }
+{% endblock %}
+
 {% block content %}
 {% if d.status == "running" %}<meta http-equiv="refresh" content="3">{% endif %}
 
-<section class="panel">
-  <p class="muted"><a href="/candidates">← 지원자 목록</a></p>
-  <h1>{{ d.candidate_alias }}</h1>
-  <p>
-    {% if d.ai_recommendation %}
-      <span class="badge {{ d.ai_recommendation }}">AI 권고: {{ decision_labels[d.ai_recommendation] }}</span>
-    {% endif %}
-    {% if d.approved_decision %}
-      <span class="badge {{ d.approved_decision }}">사람 결정: {{ decision_labels[d.approved_decision] }}</span>
-    {% endif %}
-    <span class="muted">{{ status_labels[d.status] }}{% if d.status == "running" and d.current_step %} · {{ d.current_step }} (3초마다 새로고침){% endif %}</span>
-  </p>
-  <p class="muted">
-    검토 합의:
-    {% if d.is_consensus is none %}진행 중
-    {% elif d.is_consensus %}{{ "바로 합의" if d.reconciliation_attempts == 0 else d.reconciliation_attempts ~ "회 조정 후 합의" }}
-    {% else %}{{ d.reconciliation_attempts }}회 조정 후에도 미합의 — 아래 미해결 쟁점을 확인하세요{% endif %}
-    · 처우: {{ salary_labels.get(d.salary_position, "확인 전") }}{% if d.salary_band_level %} ({{ d.salary_band_level }}){% endif %}
-  </p>
-  <p class="muted">
-    경력: {% if d.years_of_exp is none %}확인 불가{% else %}{{ d.years_of_exp }}년{% endif %}
-    · 입사 가능 시점: {% if d.available_in_weeks is none %}미제시 — 처우 협의 단계에서 확인{% else %}{{ d.available_in_weeks }}주 후{% endif %}
-    {% if d.application_source == "resume" %}· <span class="warn">지원서 없음 — 경력은 이력서 근무 기간으로 계산했고(휴직 제외), 지원서와의 경력 비교(H2)는 하지 않았습니다</span>{% else %}· 지원서 기준{% endif %}
-  </p>
-  {% if d.injection_flag_count %}<p class="bad">⚠ 이력서에 숨은 글씨 {{ d.injection_flag_count }}곳이 있어 검토 입력에서 제외했습니다.</p>{% endif %}
-  {% if d.missing %}<p class="warn">⚠ 문서에서 확인할 수 없는 항목: {{ d.missing|join(", ") }}</p>{% endif %}
-  {% if d.notion_url %}<p>Notion: <a href="{{ d.notion_url }}">{{ d.notion_url }}</a></p>{% endif %}
-  {% if d.failed_reason %}<p class="bad">심사가 중단되었습니다 ({{ d.failed_reason }}).</p>{% endif %}
-</section>
+<p style="margin:0 0 14px"><a class="muted" href="/jobs/{{ job.job_id if job else '' }}">← {{ job.title if job else "채용 공고" }} 지원자 목록</a></p>
 
-<div class="grid2">
-  {% for label, review in [("실무 리드", d.tech_review), ("HR", d.hr_review)] %}
-  <section class="panel">
-    <h2>{{ label }} 의견
-      {% if review %}<span class="badge {{ review.verdict }}">{{ decision_labels[review.verdict] }}</span>{% endif %}
-    </h2>
-    {% if review %}
-      <p>{{ review.summary }}</p>
-      {% for i in review.issues %}
-        <p><strong>{{ i.issue_code }}</strong> {{ "해결" if i.resolved else "확인 필요" }} — {{ i.summary }}
-          {% if i.evidence_quote %}<blockquote>“{{ i.evidence_quote }}” {% if i.location %}({{ i.location }}){% endif %}</blockquote>{% endif %}
-        </p>
-      {% endfor %}
-    {% else %}<p class="muted">아직 검토 전입니다.</p>{% endif %}
-  </section>
-  {% endfor %}
+<div class="profile">
+  <div class="who">
+    <div class="avatar" aria-hidden="true">{{ d.display_name[1:] if d.display_name != d.candidate_alias else d.display_name[:2] }}</div>
+    <div>
+      <h1>{{ d.display_name }}</h1>
+      <p class="meta">
+        {% if job %}{{ job.title }} · {{ job.experience }}{% else %}{{ d.target_role }}{% endif %} · {{ d.candidate_alias }} · 지원 {{ d.applied_at|kst }}
+        <span class="badge"><span class="st {{ d.status }}">{{ status_labels[d.status] }}{% if d.status == "running" and d.current_step %} · {{ d.current_step }}{% endif %}</span></span>
+      </p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="검토 카드 항목" id="doc-tabs">
+    <a href="#summary" aria-current="true">검토 요약</a>
+    <a href="#tech">실무 리드</a>
+    <a href="#hr">HR</a>
+    <a href="#issues">쟁점<span class="n">{{ d.conflicts|length }}</span></a>
+    <a href="#questions">면접 질문</a>
+    <a href="#facts">추출된 사실<span class="n">{{ d.facts|length }}</span></a>
+    <a href="#terms">용어 안내</a>
+  </nav>
 </div>
 
-<section class="panel">
-  <h2>쟁점 {{ d.conflicts|length }}건 · 미해결 {{ d.open_issues|length }}건</h2>
-  {% if d.conflicts %}
-  <table>
-    <thead><tr><th>라운드</th><th>제기</th><th>항목</th><th>내용</th><th>상태</th></tr></thead>
-    <tbody>
-    {% for c in d.conflicts %}
-      <tr>
-        <td class="nw">{{ "첫 검토" if c.attempt == 0 else c.attempt ~ "차 재검토" }}</td>
-        <td class="nw">{{ source_labels.get(c.source, c.source) }}</td>
-        <td class="nw">{{ c.issue_code }}</td>
-        <td>{{ c.summary }}</td>
-        <td class="nw">{{ "해결" if c.resolved else "미해결" }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<p class="muted">기록된 쟁점이 없습니다.</p>{% endif %}
-</section>
+<div class="layout">
+  <div>
+    <section class="box card" id="summary">
+      <h2>검토 요약</h2>
+      <p style="margin:0">
+        {% if d.is_consensus is none %}실무 리드와 HR 검토가 진행 중입니다.
+        {% elif d.is_consensus %}실무 리드와 HR이 {{ "첫 검토에서 바로 합의했습니다." if d.reconciliation_attempts == 0 else d.reconciliation_attempts ~ "회 조정 후 합의했습니다." }}
+        {% else %}{{ d.reconciliation_attempts }}회 조정 후에도 합의하지 못했습니다. 아래 미해결 쟁점을 면접에서 확인하세요.{% endif %}
+      </p>
+      <p class="muted" style="margin:6px 0 0">{% if d.application_source == "resume" %}지원서 없이 접수되어 경력은 이력서 근무 기간으로 계산했고(휴직 제외), 지원서와의 경력 비교({{ term("H2") }})는 하지 않았습니다.{% else %}지원서에 적힌 경력·입사 가능 시점을 기준으로 검토했습니다.{% endif %}</p>
+      {% if d.documents|length > 1 %}<p class="muted" style="margin:6px 0 0">제출 서류 {{ d.documents|join(" · ") }} — 포트폴리오에서 찾은 근거 {{ d.portfolio_fact_count }}건</p>{% endif %}
+      {% if d.injection_flag_count %}<p class="note bad">이력서에 숨은 글씨 {{ d.injection_flag_count }}곳이 있어 검토 입력에서 뺐습니다.</p>{% endif %}
+      {% if d.missing %}<p class="note warn">문서에서 확인할 수 없는 항목: {% for m in d.missing %}{{ term(m) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+      {% if d.failed_reason %}<p class="note bad">심사가 중단되었습니다 ({{ d.failed_reason }}).</p>{% endif %}
+    </section>
 
-<section class="panel">
-  <h2>면접 질문</h2>
-  {% if d.interview_questions %}
-  <ol>
-    {% for q in d.interview_questions %}
-      <li>{{ q.question }} <span class="muted">— 확인할 쟁점: {{ q.targets_issue }}</span></li>
-    {% endfor %}
-  </ol>
-  {% else %}<p class="muted">검토가 끝나면 쟁점을 확인할 질문 3개가 만들어집니다.</p>{% endif %}
-</section>
-
-<section class="panel">
-  <h2>추출된 사실 {{ d.facts|length }}건</h2>
-  {% for f in d.facts %}
-    <p>{{ f.claim }}<blockquote>“{{ f.evidence_quote }}” ({{ f.location }})</blockquote></p>
-  {% else %}<p class="muted">추출된 사실이 없습니다. 추측으로 채우지 않습니다.</p>{% endfor %}
-</section>
-
-{% if d.status == "awaiting_approval" %}
-<section class="panel">
-  <h2>결정 확정</h2>
-  <form method="post" action="/candidates/{{ d.thread_id }}/approval">
-    <p>
-      <label for="decision">최종 결정</label>
-      <select id="decision" name="decision">
-        {% for code, label in decision_labels.items() if code != "UNRESOLVED" %}
-          <option value="{{ code }}" {% if code == d.ai_recommendation %}selected{% endif %}>{{ label|replace(" 권고", "") }}</option>
+    {% for anchor, label, review in [("tech", "실무 리드 의견", d.tech_review), ("hr", "HR 의견", d.hr_review)] %}
+    <section class="box card" id="{{ anchor }}">
+      <h2>{{ label }} {% if review %}<span class="badge {{ review.verdict }}">{{ decision_labels[review.verdict] }}</span>{% endif %}</h2>
+      {% if review %}
+        <p style="margin:0 0 16px">{{ review.summary }}</p>
+        {% for i in review.issues %}
+        <div class="item">
+          <div class="t">{{ term(i.issue_code) }} <span class="badge">{{ "해결" if i.resolved else "확인 필요" }}</span></div>
+          <p>{{ i.summary }}</p>
+          {% if i.evidence_quote %}<blockquote>“{{ i.evidence_quote }}”{% if i.location %} <span class="s">· {{ i.location|loc }}</span>{% endif %}</blockquote>{% endif %}
+        </div>
         {% endfor %}
-      </select>
-    </p>
-    <p><label for="comment">코멘트 (선택)</label><br>
-       <textarea id="comment" name="comment" rows="3" cols="60" maxlength="1000"></textarea></p>
-    <button type="submit" name="action" value="approve">승인하고 Notion에 발행</button>
-    <button type="submit" name="action" value="reject" class="danger">반려</button>
-  </form>
-</section>
-{% endif %}
+      {% else %}<p class="muted" style="margin:0">아직 검토 전입니다.</p>{% endif %}
+    </section>
+    {% endfor %}
+
+    <section class="box flush card" id="issues">
+      <div class="boxhead"><h2>쟁점<span class="count">{{ d.conflicts|length }}</span> <span class="muted" style="font-weight:400">미해결 {{ d.open_issues|length }}건</span></h2></div>
+      {% if d.conflicts %}
+      <table>
+        <thead><tr><th>라운드</th><th>제기</th><th>항목</th><th>내용</th><th>상태</th></tr></thead>
+        <tbody>
+        {% for c in d.conflicts %}
+          <tr>
+            <td class="nw">{{ "첫 검토" if c.attempt == 0 else c.attempt ~ "차 재검토" }}</td>
+            <td class="nw">{{ source_labels.get(c.source, c.source) }}</td>
+            <td class="nw">{{ term(c.issue_code) }}</td>
+            <td>{{ c.summary }}</td>
+            <td class="nw">{% if c.resolved %}<span class="muted">해결</span>{% else %}<span class="bad">미해결</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="empty">기록된 쟁점이 없습니다.</p>{% endif %}
+    </section>
+
+    <section class="box card" id="questions">
+      <h2>면접 질문</h2>
+      {% if d.interview_questions %}
+      <ol class="qs">
+        {% for q in d.interview_questions %}
+          <li>{{ q.question }}<div class="muted">확인할 쟁점 {{ term(q.targets_issue) }}</div></li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="muted" style="margin:0">검토가 끝나면 쟁점을 확인할 질문 3개가 만들어집니다.</p>{% endif %}
+    </section>
+
+    <section class="box card" id="facts">
+      <h2>추출된 사실<span class="count">{{ d.facts|length }}</span></h2>
+      {% for f in d.facts %}
+        <div class="item">
+          <div class="t">{{ f.claim }}{% if f.doc %} <span class="badge">{{ d.documents[f.doc] }}</span>{% endif %}</div>
+          <div class="s">위치 · {{ f.location|loc }}</div>
+          <blockquote>“{{ f.evidence_quote }}”</blockquote>
+        </div>
+      {% else %}<p class="muted" style="margin:0">추출된 사실이 없습니다. 추측으로 채우지 않습니다.</p>{% endfor %}
+    </section>
+
+    <section class="box card" id="terms">
+      <details>
+        <summary><h2 class="inline">용어 안내</h2> <span class="muted">R·P·H 항목, 연봉 밴드, 자동 검사 코드</span></summary>
+        <table class="glossary" style="margin-top:12px">
+          <thead><tr><th class="nw">코드</th><th class="nw">분류</th><th>뜻</th></tr></thead>
+          <tbody>
+          {% for code, (kind, text) in glossary().items() %}
+            <tr><td class="nw"><strong>{{ code }}</strong></td><td class="nw">{{ kind }}</td><td>{{ text }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </details>
+    </section>
+  </div>
+
+  <aside class="aside" aria-label="결정과 지원 정보">
+    <section>
+      <h2>AI 권고</h2>
+      {% if d.ai_recommendation %}<span class="badge big {{ d.ai_recommendation }}">{{ decision_labels[d.ai_recommendation] }}</span>
+      {% else %}<span class="muted">검토가 끝나면 표시됩니다.</span>{% endif %}
+      {% if d.approved_decision %}
+      <p style="margin:14px 0 0"><span class="muted">담당자 결정</span><br><span class="badge big {{ d.approved_decision }}">{{ decision_labels[d.approved_decision]|replace(" 권고", "") }}</span></p>
+      {% endif %}
+      {% if d.notion_url %}<p style="margin:14px 0 0"><a href="{{ d.notion_url }}">Notion 검토 카드 열기</a></p>{% endif %}
+    </section>
+
+    {% if d.status == "awaiting_approval" %}
+    <section>
+      <h2>결정 확정</h2>
+      <form method="post" action="/candidates/{{ d.thread_id }}/approval">
+        <p style="margin:0 0 12px"><label for="decision" class="muted">최종 결정</label><br>
+          <select id="decision" name="decision" style="width:100%">
+            {% for code, label in decision_labels.items() if code != "UNRESOLVED" %}
+              <option value="{{ code }}" {% if code == d.ai_recommendation %}selected{% endif %}>{{ label|replace(" 권고", "") }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        <p style="margin:0 0 14px"><label for="comment" class="muted">코멘트 (선택)</label><br>
+          <textarea id="comment" name="comment" rows="3" maxlength="1000"></textarea></p>
+        <div class="row">
+          <button type="submit" name="action" value="approve">승인하고 Notion에 발행</button>
+          <button type="submit" name="action" value="reject" class="danger">반려</button>
+        </div>
+      </form>
+    </section>
+    {% endif %}
+
+    <section>
+      <h2>검토 현황</h2>
+      <dl class="kv">
+        <dt>진행</dt><dd>{{ status_labels[d.status] }}</dd>
+        <dt>검토 합의</dt><dd>{% if d.is_consensus is none %}진행 중{% elif d.is_consensus %}합의{% else %}미합의{% endif %}</dd>
+        <dt>합의 조정</dt><dd>{{ d.reconciliation_attempts }}회</dd>
+        <dt>미해결 쟁점</dt><dd>{{ d.open_issues|length }}건</dd>
+        <dt>근거 사실</dt><dd>{{ d.facts|length }}건</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>지원 정보</h2>
+      <dl class="kv">
+        <dt>경력</dt><dd>{% if d.years_of_exp is none %}확인 불가{% else %}{{ d.years_of_exp }}년{% endif %}{% if d.application_source == "resume" %} <span class="muted">(이력서 기준)</span>{% endif %}</dd>
+        <dt>처우</dt><dd>{{ salary_labels.get(d.salary_position, "확인 전") }}</dd>
+        {% if d.salary_band_level %}<dt>연봉 밴드</dt><dd>{{ term(d.salary_band_level) }}</dd>{% endif %}
+        <dt>입사 가능</dt><dd>{% if d.available_in_weeks is none %}미제시 — 처우 협의 단계에서 확인{% else %}{{ d.available_in_weeks }}주 후{% endif %}</dd>
+        <dt>제출 서류</dt><dd>{{ d.documents|join(" · ") if d.documents else "—" }}</dd>
+        <dt>정보 출처</dt><dd>{{ "이력서에서 추출" if d.application_source == "resume" else "지원서" }}</dd>
+      </dl>
+    </section>
+  </aside>
+</div>
+
+<script>
+  // 탭: 누른 항목을 현재 탭으로 표시 (내용은 한 페이지에 모두 있고 해당 위치로 이동)
+  const tabs = document.querySelectorAll("#doc-tabs a");
+  const mark = (hash) => tabs.forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === hash ? "true" : "false"));
+  if (location.hash) mark(location.hash);
+  window.addEventListener("hashchange", () => mark(location.hash));
+</script>
 {% endblock %}

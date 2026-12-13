@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}홈{% endblock %}
+
+{% block content %}
+<div class="head">
+  <div>
+    <h1>홈</h1>
+    <p class="meta">오늘 확인할 지원자와 공고별 진행 상황입니다.</p>
+  </div>
+</div>
+
+<div class="grid2">
+  <section class="box flush">
+    <h2>승인 대기 {{ awaiting|length }}명</h2>
+    {% if awaiting %}
+    <table>
+      <thead><tr><th class="num">번호</th><th>지원자</th><th>지원 일시</th><th>공고</th><th>AI 권고</th><th class="num">미해결 쟁점</th></tr></thead>
+      <tbody>
+      {% for d in awaiting %}
+        <tr>
+          <td class="num muted">{{ loop.index }}</td>
+          <td class="nw"><a class="alias" href="/candidates/{{ d.thread_id }}">{{ d.display_name }}</a><div class="muted">{{ d.candidate_alias }}</div></td>
+          <td class="nw">{{ d.applied_at|kst }}</td>
+          <td>{{ jobs_by_id[d.target_role].title if d.target_role in jobs_by_id else d.target_role }}</td>
+          <td class="nw">{% if d.ai_recommendation %}<span class="badge {{ d.ai_recommendation }}">{{ decision_labels[d.ai_recommendation] }}</span>{% endif %}</td>
+          <td class="num">{{ d.open_issues|length }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">승인을 기다리는 지원자가 없습니다.</p>
+    {% endif %}
+  </section>
+
+  <section class="box">
+    <h2>진행 상황</h2>
+    <dl class="kv">
+      <dt>심사 중</dt><dd>{{ running }}명</dd>
+      <dt>오류</dt><dd>{% if attention %}<span class="bad">{{ attention|length }}건</span> — 지원자 상세에서 원인을 확인하세요{% else %}없음{% endif %}</dd>
+      <dt>Drive 접수함</dt>
+      <dd>
+        {% if inbox %}
+          자동 접수 중{% if inbox.checked %} · 마지막 확인 {{ inbox.checked }}{% endif %}
+          {% if inbox.error %}<br><span class="bad">확인 실패 ({{ inbox.error }})</span>{% endif %}
+          {% if inbox.waiting or inbox.extract_failed or inbox.invalid %}<br><span class="warn">처리하지 못한 파일 {{ inbox.waiting + inbox.extract_failed + inbox.invalid }}건</span>{% endif %}
+        {% else %}꺼짐{% endif %}
+      </dd>
+    </dl>
+  </section>
+</div>
+
+<section class="box flush">
+  <div class="boxhead row"><h2 style="margin:0">채용 공고</h2><a class="muted" href="/jobs" style="margin-left:auto">전체 공고 보기</a></div>
+  {% include "_job_table.html" %}
+</section>
+{% endblock %}

@@ -9,9 +9,15 @@ from dataclasses import dataclass, field
 
 from langgraph.types import Command
 
+from src.screening.application.documents import (
+    document_labels,
+    label_citations,
+    label_review,
+)
 from src.screening.domain.policies import open_issues
 from src.screening.domain.repository.thread_owner_repository import (
     ThreadOwnerRepository,
+    ThreadRecord,
 )
 from src.screening.domain.state import ScreeningContext
 from src.shared.core.exceptions import NotAwaitingApproval, ThreadNotFound
@@ -55,10 +61,11 @@ class ScreeningService:
     def _config(self, thread_id: str) -> dict:
         return {**self.run_config, "configurable": {"thread_id": thread_id}}
 
-    async def _ensure_owner(self, thread_id: str, user_id: str) -> None:
+    async def _ensure_owner(self, thread_id: str, user_id: str) -> ThreadRecord:
         record = await self.owners.get(thread_id)
         if record is None or record.owner_id != user_id:
             raise ThreadNotFound()  # 남의 것도 '없음'으로 (존재 여부 노출 금지)
+        return record
 
     # ── POST /v1/candidate/screen ──
     async def screen(self, user_id: str, cmd: ScreenCommand) -> str:
@@ -88,13 +95,20 @@ class ScreeningService:
 
     # ── GET /v1/candidate/{thread_id}/dossier ──
     async def get_dossier(self, user_id: str, thread_id: str) -> dict:
-        await self._ensure_owner(thread_id, user_id)
+        record = await self._ensure_owner(thread_id, user_id)
         snapshot = await self.graph.aget_state(self._config(thread_id))
-        return build_dossier(thread_id, snapshot, self._failed.get(thread_id))
+        dossier = build_dossier(thread_id, snapshot, self._failed.get(thread_id))
+        dossier["applied_at"] = record.created_at.replace(microsecond=0)  # 접수(심사 요청) 시각 — 서버가 기록
+        return dossier
 
     async def list_threads(self, user_id: str) -> list[dict]:
         rows = await self.owners.list_by_owner(user_id)
         return [await self.get_dossier(user_id, r.thread_id) for r in rows]
+
+    async def alias_order(self, user_id: str) -> list[str]:
+        """이 사용자의 가명 코드, 접수 순서(오래된 것부터). 화면 표시 이름 배정용."""
+        rows = await self.owners.list_by_owner(user_id)
+        return [r.candidate_alias for r in sorted(rows, key=lambda r: r.created_at)]
 
     # ── POST /v1/candidate/{thread_id}/approval ──
     async def approve(self, user_id: str, thread_id: str, answer: dict) -> dict:
@@ -137,6 +151,8 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
     conflicts = v.get("conflict_reasons", [])
     peer = v.get("peer_critique") or {}
     facts = v.get("resume_facts") or {}
+    refs = v.get("resume_files") or []
+    cited_facts = label_citations(facts.get("facts"), refs)
     return {
         "thread_id": thread_id,
         "candidate_alias": v.get("candidate_alias"),
@@ -152,9 +168,11 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
         "reconciliation_attempts": v.get("reconciliation_attempts", 0),
         "salary_position": (v.get("salary_check") or {}).get("position"),
         "salary_band_level": (v.get("salary_check") or {}).get("band_level"),
-        "tech_review": peer.get("tech") or v.get("tech_review"),
-        "hr_review": peer.get("hr") or v.get("hr_review"),
-        "facts": facts.get("facts", []),
+        "tech_review": label_review(peer.get("tech") or v.get("tech_review"), refs),
+        "hr_review": label_review(peer.get("hr") or v.get("hr_review"), refs),
+        "documents": document_labels(refs),
+        "facts": cited_facts,
+        "portfolio_fact_count": sum((f["doc"] or 0) >= 1 for f in cited_facts),
         "missing": facts.get("missing", []),
         "injection_flag_count": len(facts.get("injection_flags", [])),
         "conflicts": conflicts,

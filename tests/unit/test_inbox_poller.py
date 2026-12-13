@@ -116,7 +116,7 @@ def test_app_lifespan_runs_poller_and_page_shows_it():
     inbox.add_pdf(PDF_ID, "C001.pdf")
     inbox.add_form("form-1", "C001.json", FORM)
     inbox.add_pdf("resumes/C003.pdf", "C003.pdf")  # JSON 없음 → fake LLM으로 추출
-    app = create_app(settings(drive_inbox_owner="alice", drive_poll_interval_s=3600), inbox=inbox)
+    app = create_app(settings(drive_inbox_owner="alice", drive_poll_interval_s=3600, drive_inbox_settle_s=0), inbox=inbox)
     with TestClient(app) as client:
         poller = client.app.state.screening_service.inbox_poller
         for _ in range(50):  # 시작하자마자 1회 확인
@@ -193,3 +193,73 @@ def test_extract_recovers_after_transient_failure():
         assert await poller.poll_once() == []
         assert len(await poller.poll_once()) == 1
     run(t)
+
+
+# ── 포트폴리오: '<이력서 이름>_무엇.pdf'는 같은 지원자의 추가 서류 ──
+C012_FORM = {"candidate_alias": "C012", "declared_years_of_exp": 2.8, "desired_salary": 5000, "available_in_weeks": 4}
+
+
+def test_group_documents_attaches_portfolio_to_resume():
+    from src.screening.application.inbox_poller import group_documents
+    from src.screening.domain.service.ports import InboxFile
+
+    pdf = "application/pdf"
+    files = [InboxFile("p", "C012_portfolio.pdf", pdf), InboxFile("r", "C012.pdf", pdf),
+             InboxFile("x", "C012_portfolio_v2.pdf", pdf), InboxFile("o", "only_name.pdf", pdf)]
+    groups = group_documents(files)
+    assert [f.file_id for f in groups["r"]] == ["r", "p", "x"]  # 이력서 먼저, 추가 서류는 이름 순
+    assert [f.file_id for f in groups["o"]] == ["o"]  # 앞부분 이름의 이력서가 없으면 독립 지원자
+
+
+def test_portfolio_is_screened_with_resume_not_separately():
+    async def t(service, inbox, claims, poller):
+        inbox.add_pdf("resumes/C012.pdf", "C012.pdf")
+        inbox.add_pdf("resumes/C012_portfolio.pdf", "C012_portfolio.pdf")
+        inbox.add_form("form-12", "C012.json", C012_FORM)
+        started = await poller.poll_once()
+        assert len(started) == 1 and poller.status.with_portfolio == 1  # 지원자 1명
+        await service.wait(started[0])
+        d = await service.get_dossier("alice", started[0])
+        assert d["documents"] == ["이력서", "포트폴리오"]
+        assert await claims.is_claimed("resumes/C012_portfolio.pdf")
+        assert await poller.poll_once() == []  # 다음 주기에도 포트폴리오를 따로 심사하지 않음
+    run(t)
+
+
+def test_waits_for_settle_time_then_late_portfolio_is_only_reported():
+    async def t(service, inbox, claims, poller):
+        poller.settle_s = 3600
+        inbox.add_pdf("resumes/C012.pdf", "C012.pdf")
+        inbox.add_form("form-12", "C012.json", C012_FORM)
+        assert await poller.poll_once() == [] and poller.status.settling == 1  # 방금 올라와 기다림
+        poller.settle_s = 0
+        started = await poller.poll_once()
+        assert len(started) == 1
+        inbox.add_pdf("resumes/C012_portfolio.pdf", "C012_portfolio.pdf")  # 심사 시작 뒤에 올라옴
+        assert await poller.poll_once() == []  # 따로 심사하지 않음
+        assert poller.status.late_attachments == 1
+        await poller.poll_once()
+        assert poller.status.late_attachments == 1  # 한 번만 센다
+    run(t)
+
+
+def test_inbox_view_lists_groups_without_file_names():
+    """접수함 보기: 지원자별 묶음·서류 종류·상태를 보여 주되 파일 이름(실명 가능)은 화면에 내지 않는다."""
+    inbox = FakeResumeInbox()
+    inbox.add_pdf("resumes/C012.pdf", "홍길동.pdf")
+    inbox.add_pdf("resumes/C012_portfolio.pdf", "홍길동_portfolio.pdf")
+    inbox.add_form("form-12", "홍길동.json", C012_FORM)
+    app = create_app(settings(drive_inbox_owner="alice", drive_poll_interval_s=3600, drive_inbox_settle_s=0), inbox=inbox)
+    with TestClient(app) as client:
+        poller = client.app.state.screening_service.inbox_poller
+        for _ in range(50):
+            if poller.status.started:
+                break
+            client.portal.call(asyncio.sleep, 0.05)
+        entry = poller.status.entries[0]
+        assert entry.state == "started" and entry.documents == ("이력서", "포트폴리오") and entry.has_form
+        page = client.get("/jobs/backend-engineer?view=inbox", headers={"X-User-Id": "alice"}).text
+        assert "홍길동" not in page  # 파일 이름은 안 보임
+        assert f'href="/candidates/{entry.thread_id}"' in page and "이력서 · 포트폴리오 · 지원서" in page
+        other = client.get("/jobs/backend-engineer?view=inbox", headers={"X-User-Id": "bob"}).text
+        assert "?view=inbox" not in other and "자동 접수" not in other and 'href="/candidates/' not in other

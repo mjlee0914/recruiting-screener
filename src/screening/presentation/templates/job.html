@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} 지원자{% endblock %}
+
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ job.title }}</h1>
+    <p class="meta">Kantify · {{ job.department }} · {{ job.location }} · {{ job.work_type }} · {{ job.experience }} · 지원자 {{ total }}명</p>
+    {% if inbox %}
+    <p class="inbox-line"><span class="live">Google Drive 접수함</span>
+      자동 접수 중 · {% if inbox.checked %}마지막 확인 {{ inbox.checked }}{% else %}첫 확인을 기다리는 중{% endif %}
+      · <a href="?view=inbox">접수함 보기</a></p>
+    {% endif %}
+  </div>
+  {% if job.ready %}
+  <details class="actions pop">
+    <summary class="btn secondary">직접 심사 시작</summary>
+    <form class="pop-body" method="post" action="/candidates">
+      <label for="sample" class="muted">합성 지원자</label>
+      <select id="sample" name="sample">
+        {% for s in samples %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select>
+      <label class="check"><input type="checkbox" name="omit_salary" value="true"> 희망 연봉 미제시로 지원</label>
+      <button type="submit">심사 시작</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+{% if not job.ready %}
+<section class="box">
+  <h2>심사 기준 준비 중</h2>
+  <p>이 공고는 필수 요건·우대 사항·HR 확인 항목이 아직 정해지지 않아 AI 검토를 시작할 수 없습니다.
+     지금은 <a href="/jobs/backend-engineer">백엔드 개발자</a> 공고만 심사할 수 있습니다.</p>
+</section>
+{% else %}
+
+{% include "_guide.html" %}
+
+<section class="box flush">
+  <nav class="tabs" aria-label="진행 단계">
+    {% for value, label, _ in stages %}
+      {% if value != "attention" or counts[value] %}
+      <a href="?{{ {'stage': value, 'decision': filters.decision, 'flag': filters.flag, 'q': filters.q}|urlencode }}"
+         {% if view == "candidates" and filters.stage == value %}aria-current="page"{% endif %}>{{ label }}<span class="n">{{ counts[value] }}</span></a>
+      {% endif %}
+    {% endfor %}
+    {% if inbox %}
+      <a class="tab-end" href="?view=inbox" {% if view == "inbox" %}aria-current="page"{% endif %}>Drive 접수함<span class="n">{{ inbox.rows|length }}</span></a>
+    {% endif %}
+  </nav>
+
+  {% if view == "inbox" and inbox %}
+  <div class="filters inbox-bar">
+    <span class="live" style="margin:0">자동 접수 켜짐</span>
+    <span class="muted">{% if inbox.checked %}마지막 확인 {{ inbox.checked }} · {{ inbox.interval }}초마다 확인{% else %}첫 확인을 기다리는 중{% endif %}</span>
+    {% if inbox.folder_url %}<a class="btn secondary" style="margin-left:auto" href="{{ inbox.folder_url }}" target="_blank" rel="noopener">Google Drive에서 폴더 열기</a>{% endif %}
+  </div>
+  {% if inbox.error %}<p class="note bad" style="margin:12px 26px 0">Drive 확인 실패 ({{ inbox.error }}). 마지막으로 본 목록을 보여 주고 있으며, 다음 주기에 다시 시도합니다.</p>{% endif %}
+  {% if inbox.rows %}
+  <table>
+    <thead><tr><th class="num">번호</th><th>지원자</th><th>제출 서류</th><th>올라온 시각</th><th>상태</th></tr></thead>
+    <tbody>
+    {% for r in inbox.rows %}
+      {% set e = r.entry %}
+      <tr>
+        <td class="num muted">{{ loop.index }}</td>
+        <td class="nw">
+          {% if r.dossier %}<a class="alias" href="/candidates/{{ r.dossier.thread_id }}">{{ r.dossier.display_name }}</a><div class="muted">{{ r.dossier.candidate_alias }}</div>
+          {% else %}<span class="muted">심사 전</span>{% endif %}
+        </td>
+        <td>{{ e.documents|join(" · ") }}{% if e.has_form %} · 지원서{% endif %}</td>
+        <td class="nw">{{ e.uploaded_at|kst }}</td>
+        <td>
+          {% if r.dossier %}<span class="st {{ r.dossier.status }}">{{ status_labels[r.dossier.status] }}</span>
+          {% else %}<span class="{{ 'bad' if e.state in ('invalid_form', 'extract_failed') else 'muted' }}">{{ r.label }}</span>{% endif %}
+          {% if e.late_documents %}<div class="warn">심사 시작 뒤 올라온 포트폴리오 {{ e.late_documents }}건은 반영하지 못함</div>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">접수함이 비어 있습니다. 이력서 PDF를 Drive 폴더에 올리면 다음 확인 때 여기에 나타납니다.</p>
+  {% endif %}
+  <p class="muted" style="margin:0;padding:14px 26px 18px;border-top:1px solid var(--line)">
+    파일 이름은 이 화면에 보여 주지 않습니다(실제 이름이 들어 있을 수 있어서). 원본 파일은 Drive 폴더에서 확인하세요.
+    포트폴리오는 이력서 이름 뒤에 _를 붙여 올리면(예: C012.pdf, C012_portfolio.pdf) 같은 지원자로 묶입니다.</p>
+
+  {% else %}
+  <form class="filters" method="get" role="search">
+    <input type="hidden" name="stage" value="{{ filters.stage }}">
+    <label>AI 권고
+      <select name="decision">
+        <option value="">전체</option>
+        {% for code, label in decision_labels.items() %}
+          <option value="{{ code }}" {% if filters.decision == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>확인 필요
+      <select name="flag">
+        <option value="">전체</option>
+        {% for code, label in flags.items() %}
+          <option value="{{ code }}" {% if filters.flag == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>지원자 검색
+      <input type="search" name="q" value="{{ filters.q }}" maxlength="40" placeholder="이름 또는 코드">
+    </label>
+    <button type="submit" class="secondary">적용</button>
+    {% if filters.decision or filters.flag or filters.q or filters.stage != "all" %}<a class="reset" href="/jobs/{{ job.job_id }}">필터 초기화</a>{% endif %}
+  </form>
+
+  {% if dossiers %}
+  <table>
+    <thead><tr><th class="num">번호</th><th>지원자</th><th>지원 일시</th><th>AI 권고</th><th>진행</th><th>검토 합의</th><th>처우</th><th>확인 필요</th></tr></thead>
+    <tbody>
+    {% for d in dossiers %}
+      <tr>
+        <td class="num muted">{{ loop.index }}</td>
+        <td class="nw"><a class="alias" href="/candidates/{{ d.thread_id }}">{{ d.display_name }}</a><div class="muted">{{ d.candidate_alias }}{% if d.documents|length > 1 %} · 포트폴리오 있음{% endif %}</div></td>
+        <td class="nw">{{ d.applied_at|kst }}</td>
+        <td class="nw">{% if d.ai_recommendation %}<span class="badge {{ d.ai_recommendation }}">{{ decision_labels[d.ai_recommendation] }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td><span class="st {{ d.status }}">{{ status_labels[d.status] }}</span>{% if d.current_step and d.status == "running" %}<div class="muted">{{ d.current_step }}</div>{% endif %}</td>
+        <td>
+          {% if d.is_consensus is none %}<span class="muted">—</span>
+          {% elif d.is_consensus %}{{ "바로 합의" if d.reconciliation_attempts == 0 else d.reconciliation_attempts ~ "회 조정 후 합의" }}
+          {% else %}{{ d.reconciliation_attempts }}회 조정 후 미합의{% endif %}
+          {% if d.open_issues %}<div class="muted">미해결 쟁점 {{ d.open_issues|length }}건</div>{% endif %}
+        </td>
+        <td>{{ salary_labels.get(d.salary_position, "—") }}</td>
+        <td>
+          {% if d.injection_flag_count %}<div class="bad">숨은 글씨 의심</div>{% endif %}
+          {% if d.missing %}<div class="warn">근거 부족 {{ d.missing|length }}건</div>{% endif %}
+          {% if not d.injection_flag_count and not d.missing %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif total %}
+  <p class="empty">조건에 맞는 지원자가 없습니다. <a href="/jobs/{{ job.job_id }}">필터를 초기화</a>하고 다시 보세요.</p>
+  {% else %}
+  <p class="empty">아직 심사한 지원자가 없습니다. Drive 접수함에 이력서를 올리거나 아래에서 직접 심사를 시작하세요.</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if auto_refresh %}
+<script>
+  // 새 이력서·진행 상태를 반영하려고 15초마다 새로 고침. 입력 중이면 건너뜀.
+  setInterval(() => {
+    const el = document.activeElement;
+    if (!el || !["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(el.tagName)) location.reload();
+  }, 15000);
+</script>
+{% endif %}
+{% endblock %}
+

@@ -1,0 +1,17 @@
+<table>
+  <thead><tr><th>공고</th><th class="num">지원자</th><th class="num">승인 대기</th><th>상태</th></tr></thead>
+  <tbody>
+  {% for row in jobs %}
+    {% set j = row.job %}
+    <tr>
+      <td>
+        <a class="alias" href="/jobs/{{ j.job_id }}">{{ j.title }}</a>
+        <div class="muted">Kantify · {{ j.department }} · {{ j.location }} · {{ j.work_type }} · {{ j.experience }}</div>
+      </td>
+      <td class="num">{{ row.total }}</td>
+      <td class="num">{{ row.awaiting }}</td>
+      <td class="nw">{% if j.ready %}<span class="st published">채용 중</span>{% else %}<span class="st">심사 기준 준비 중</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

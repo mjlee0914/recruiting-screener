@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}채용 공고{% endblock %}
+
+{% block content %}
+<div class="head">
+  <div>
+    <h1>채용 공고 {{ jobs|length }}건</h1>
+    <p class="meta">공고를 고르면 그 공고의 지원자 목록으로 이동합니다.</p>
+  </div>
+</div>
+<section class="box flush">
+  {% include "_job_table.html" %}
+</section>
+<p class="muted">심사 기준(필수 요건·우대 사항·HR 확인 항목)이 없는 공고는 아직 AI 검토를 시작할 수 없습니다.</p>
+{% endblock %}
