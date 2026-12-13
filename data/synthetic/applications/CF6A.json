@@ -1,0 +1,11 @@
+{
+  "candidate_alias": "CF6A",
+  "target_role": "backend-engineer",
+  "resume_files": [
+    "resumes/CF6A.pdf"
+  ],
+  "declared_years_of_exp": 5.0,
+  "desired_salary": 6400,
+  "available_in_weeks": 4,
+  "synthetic": true
+}

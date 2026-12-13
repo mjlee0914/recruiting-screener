@@ -233,12 +233,15 @@ def application_json(p: dict) -> dict:
             "resume_files": files, **p["application"], "synthetic": True}
 
 
-def main() -> None:
+def main(only: set[str] | None = None) -> None:
+    """only가 주어지면 그 ID의 PDF·지원서만 다시 만든다 (기존 PDF를 바꾸지 않으려고). labels.csv는 항상 전체."""
     resumes, apps = OUT / "resumes", OUT / "applications"
     resumes.mkdir(parents=True, exist_ok=True)
     apps.mkdir(parents=True, exist_ok=True)
 
     for idx, p in enumerate(PROFILES):
+        if only and p["id"] not in only:
+            continue
         pdf = resumes / f"{p['id']}.pdf"
         if p["layout"] == "two_col":
             render_columns(*resume_columns_html(p), pdf)
@@ -264,4 +267,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", nargs="+", help="이 ID만 다시 만든다 (예: --only CF5A CF5B)")
+    args = parser.parse_args()
+    main(set(args.only) if args.only else None)
