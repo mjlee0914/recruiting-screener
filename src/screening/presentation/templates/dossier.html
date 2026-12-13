@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ d.candidate_alias }} 검토 카드{% endblock %}
+{% block content %}
+{% if d.status == "running" %}<meta http-equiv="refresh" content="3">{% endif %}
+
+<section class="panel">
+  <p class="muted"><a href="/candidates">← 지원자 목록</a></p>
+  <h1>{{ d.candidate_alias }}</h1>
+  <p>
+    {% if d.ai_recommendation %}
+      <span class="badge {{ d.ai_recommendation }}">AI 권고: {{ decision_labels[d.ai_recommendation] }}</span>
+    {% endif %}
+    {% if d.approved_decision %}
+      <span class="badge {{ d.approved_decision }}">사람 결정: {{ decision_labels[d.approved_decision] }}</span>
+    {% endif %}
+    <span class="muted">{{ status_labels[d.status] }}{% if d.status == "running" and d.current_step %} · {{ d.current_step }} (3초마다 새로고침){% endif %}</span>
+  </p>
+  <p class="muted">
+    검토 합의:
+    {% if d.is_consensus is none %}진행 중
+    {% elif d.is_consensus %}{{ "바로 합의" if d.reconciliation_attempts == 0 else d.reconciliation_attempts ~ "회 조정 후 합의" }}
+    {% else %}{{ d.reconciliation_attempts }}회 조정 후에도 미합의 — 아래 미해결 쟁점을 확인하세요{% endif %}
+    · 처우: {{ salary_labels.get(d.salary_position, "확인 전") }}{% if d.salary_band_level %} ({{ d.salary_band_level }}){% endif %}
+  </p>
+  {% if d.injection_flag_count %}<p class="bad">⚠ 이력서에 숨은 글씨 {{ d.injection_flag_count }}곳이 있어 검토 입력에서 제외했습니다.</p>{% endif %}
+  {% if d.missing %}<p class="warn">⚠ 문서에서 확인할 수 없는 항목: {{ d.missing|join(", ") }}</p>{% endif %}
+  {% if d.notion_url %}<p>Notion: <a href="{{ d.notion_url }}">{{ d.notion_url }}</a></p>{% endif %}
+  {% if d.failed_reason %}<p class="bad">심사가 중단되었습니다 ({{ d.failed_reason }}).</p>{% endif %}
+</section>
+
+<div class="grid2">
+  {% for label, review in [("실무 리드", d.tech_review), ("HR", d.hr_review)] %}
+  <section class="panel">
+    <h2>{{ label }} 의견
+      {% if review %}<span class="badge {{ review.verdict }}">{{ decision_labels[review.verdict] }}</span>{% endif %}
+    </h2>
+    {% if review %}
+      <p>{{ review.summary }}</p>
+      {% for i in review.issues %}
+        <p><strong>{{ i.issue_code }}</strong> {{ "해결" if i.resolved else "확인 필요" }} — {{ i.summary }}
+          {% if i.evidence_quote %}<blockquote>“{{ i.evidence_quote }}” {% if i.location %}({{ i.location }}){% endif %}</blockquote>{% endif %}
+        </p>
+      {% endfor %}
+    {% else %}<p class="muted">아직 검토 전입니다.</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+<section class="panel">
+  <h2>쟁점 {{ d.conflicts|length }}건 · 미해결 {{ d.open_issues|length }}건</h2>
+  {% if d.conflicts %}
+  <table>
+    <thead><tr><th>라운드</th><th>제기</th><th>항목</th><th>내용</th><th>상태</th></tr></thead>
+    <tbody>
+    {% for c in d.conflicts %}
+      <tr>
+        <td class="nw">{{ "첫 검토" if c.attempt == 0 else c.attempt ~ "차 재검토" }}</td>
+        <td class="nw">{{ source_labels.get(c.source, c.source) }}</td>
+        <td class="nw">{{ c.issue_code }}</td>
+        <td>{{ c.summary }}</td>
+        <td class="nw">{{ "해결" if c.resolved else "미해결" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">기록된 쟁점이 없습니다.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>면접 질문</h2>
+  {% if d.interview_questions %}
+  <ol>
+    {% for q in d.interview_questions %}
+      <li>{{ q.question }} <span class="muted">— 확인할 쟁점: {{ q.targets_issue }}</span></li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="muted">검토가 끝나면 쟁점을 확인할 질문 3개가 만들어집니다.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>추출된 사실 {{ d.facts|length }}건</h2>
+  {% for f in d.facts %}
+    <p>{{ f.claim }}<blockquote>“{{ f.evidence_quote }}” ({{ f.location }})</blockquote></p>
+  {% else %}<p class="muted">추출된 사실이 없습니다. 추측으로 채우지 않습니다.</p>{% endfor %}
+</section>
+
+{% if d.status == "awaiting_approval" %}
+<section class="panel">
+  <h2>결정 확정</h2>
+  <form method="post" action="/candidates/{{ d.thread_id }}/approval">
+    <p>
+      <label for="decision">최종 결정</label>
+      <select id="decision" name="decision">
+        {% for code, label in decision_labels.items() if code != "UNRESOLVED" %}
+          <option value="{{ code }}" {% if code == d.ai_recommendation %}selected{% endif %}>{{ label|replace(" 권고", "") }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    <p><label for="comment">코멘트 (선택)</label><br>
+       <textarea id="comment" name="comment" rows="3" cols="60" maxlength="1000"></textarea></p>
+    <button type="submit" name="action" value="approve">승인하고 Notion에 발행</button>
+    <button type="submit" name="action" value="reject" class="danger">반려</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

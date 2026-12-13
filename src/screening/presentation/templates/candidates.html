@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}지원자 목록{% endblock %}
+{% block content %}
+<h1>백엔드 개발자 (경력 2~6년)</h1>
+<p class="muted">합성 데이터 데모 · 사진·이름 없이 가명으로만 표시합니다</p>
+
+<section class="panel">
+  <h2>심사 시작</h2>
+  <form method="post" action="/candidates">
+    <label for="sample">합성 지원자</label>
+    <select id="sample" name="sample">
+      {% for s in samples %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+    </select>
+    <label><input type="checkbox" name="omit_salary" value="true"> 희망 연봉 미제시로 지원</label>
+    <button type="submit">심사 시작</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>지원자 {{ dossiers|length }}명</h2>
+  {% if dossiers %}
+  <table>
+    <thead><tr><th>지원자</th><th>AI 권고</th><th>진행</th><th>검토 합의</th><th>처우</th><th>경고</th></tr></thead>
+    <tbody>
+    {% for d in dossiers %}
+      <tr>
+        <td><a href="/candidates/{{ d.thread_id }}">{{ d.candidate_alias }}</a></td>
+        <td>{% if d.ai_recommendation %}<span class="badge {{ d.ai_recommendation }}">{{ decision_labels[d.ai_recommendation] }}</span>{% else %}—{% endif %}</td>
+        <td>{{ status_labels[d.status] }}{% if d.current_step and d.status == "running" %} · {{ d.current_step }}{% endif %}</td>
+        <td>
+          {% if d.is_consensus is none %}—
+          {% elif d.is_consensus %}{{ "바로 합의" if d.reconciliation_attempts == 0 else d.reconciliation_attempts ~ "회 조정 후 합의" }}
+          {% else %}{{ d.reconciliation_attempts }}회 조정 후 미합의{% endif %}
+          {% if d.open_issues %} · 미해결 쟁점 {{ d.open_issues|length }}건{% endif %}
+        </td>
+        <td>{{ salary_labels.get(d.salary_position, "—") }}</td>
+        <td>
+          {% if d.injection_flag_count %}<span class="bad">인젝션 의심</span>{% endif %}
+          {% if d.missing %}<span class="warn">근거 부족 {{ d.missing|length }}건</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">아직 심사한 지원자가 없습니다. 위에서 합성 지원자를 골라 심사를 시작하세요.</p>
+  {% endif %}
+</section>
+{% endblock %}

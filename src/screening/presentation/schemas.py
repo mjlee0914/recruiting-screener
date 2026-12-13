@@ -1,0 +1,78 @@
+"""API 요청·응답 Pydantic 스키마. 오류 응답에 내부 예외·이력서 내용을 넣지 않는다."""
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from src.screening.domain.enums import FinalDecision
+
+
+class ApplicationMeta(BaseModel):
+    """지원서 메타 (D14). 희망 연봉은 선택: 안 적으면 null."""
+
+    declared_years_of_exp: float = Field(ge=0, le=50)
+    desired_salary: int | None = Field(default=None, ge=0, le=100_000, description="만원/년")
+    available_in_weeks: int | None = Field(default=None, ge=0, le=52)
+
+
+class ScreenRequest(BaseModel):
+    candidate_alias: str = Field(pattern=r"^[A-Za-z0-9-]{2,20}$", description="가명 (실명 금지)")
+    target_role: Literal["backend-engineer"] = "backend-engineer"
+    resume_files: list[str] = Field(min_length=1, max_length=5, description="Drive 파일 참조")
+    application: ApplicationMeta
+
+
+class ScreenResponse(BaseModel):
+    thread_id: str
+    status: str = "running"
+
+
+class InterviewQuestionIn(BaseModel):
+    question: str = Field(min_length=5, max_length=500)
+    targets_issue: str = Field(max_length=40)
+
+
+class ApprovalRequest(BaseModel):
+    action: Literal["approve", "reject"]
+    decision: FinalDecision | None = None  # 사람이 바꾼 최종 결정 (승인 시)
+    interview_questions: list[InterviewQuestionIn] | None = Field(default=None, min_length=3, max_length=3)
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class ConflictOut(BaseModel):
+    attempt: int
+    source: str
+    issue_code: str
+    summary: str
+    evidence_quote: str | None = None
+    location: str | None = None
+    resolved: bool
+
+
+class DossierResponse(BaseModel):
+    thread_id: str
+    candidate_alias: str | None
+    target_role: str | None
+    status: Literal["running", "awaiting_approval", "approved", "published", "rejected", "failed"]
+    current_step: str | None
+    ai_recommendation: FinalDecision | None
+    approved_decision: FinalDecision | None
+    is_consensus: bool | None
+    reconciliation_attempts: int
+    salary_position: str | None
+    salary_band_level: str | None
+    tech_review: dict | None
+    hr_review: dict | None
+    facts: list[dict]
+    missing: list[str]
+    injection_flag_count: int
+    conflicts: list[ConflictOut]
+    open_issues: list[ConflictOut]
+    interview_questions: list[dict]
+    notion_url: str | None
+    errors: list[dict]
+    failed_reason: str | None
+
+
+class ErrorResponse(BaseModel):
+    code: str
+    message: str
