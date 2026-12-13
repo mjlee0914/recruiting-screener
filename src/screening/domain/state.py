@@ -32,6 +32,15 @@ def merge_conflicts_dedup(
         by_key[the_conflict_key] = r
     return list(by_key.values())
 
+
+def merge_errors_dedup(original_list: list[dict], new_list: list[dict]) -> list[dict]:
+    """노드 실패 기록 누적. 병렬 노드(tech_review ∥ hr_review)가 같은 단계에 함께 써도 되고,
+    재개·재실행으로 같은 기록이 다시 와도 한 번만 남는다."""
+    merged: dict[tuple, dict] = {}
+    for e in original_list + new_list:
+        merged.setdefault(tuple(sorted(e.items())), e)
+    return list(merged.values())
+
 # class HiringAgentState(TypedDict):
 #     input: str
 #     plan: list[str]
@@ -85,7 +94,7 @@ class CandidateScreeningState(TypedDict):
     notion_url: str | None  # 발행된 Notion 페이지 주소. 승인·발행 전엔 None
 
     # 공통
-    errors: list[dict]  # 노드 실패 기록 (Drive·MCP 오류 등). 내부 예외 원문·이력서 내용은 넣지 않음
+    errors: Annotated[list[dict], merge_errors_dedup]  # 노드 실패 기록 (Drive·MCP 오류 등). 내부 예외 원문·이력서 내용은 넣지 않음
 
 
 @dataclass(frozen=True)

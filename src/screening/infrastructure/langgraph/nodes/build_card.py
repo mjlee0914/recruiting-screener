@@ -7,7 +7,7 @@
 """
 from src.screening.domain.enums import FinalDecision
 from src.screening.domain.state import CandidateScreeningState
-from src.screening.infrastructure.langgraph.nodes.common import open_issues
+from src.screening.infrastructure.langgraph.nodes.common import llm_error, open_issues
 from src.screening.infrastructure.langgraph.schemas import ScreeningLLMPort
 
 
@@ -25,16 +25,35 @@ def decide(state: CandidateScreeningState) -> FinalDecision:
     return decision
 
 
+def fallback_questions(issues: list[dict]) -> list[dict]:
+    """LLM이 실패했을 때 쓰는 기본 면접 질문 3개 (쟁점 코드 기반, 이력서 내용 없음)."""
+    targets = [i["issue_code"] for i in issues if i["issue_code"] not in NON_QUESTION_CODES] or ["R1", "R2", "R3"]
+    return [
+        {
+            "question": f"{targets[n % len(targets)]} 항목과 관련된 경험을 맡은 역할·사용 기술·결과 위주로 구체적으로 설명해 주세요.",
+            "targets_issue": targets[n % len(targets)],
+        }
+        for n in range(3)
+    ]
+
+
+# 면접 질문으로 확인할 수 없는 시스템 쟁점
+NON_QUESTION_CODES = {"INJECTION_SUSPECTED", "SALARY_UNKNOWN", "REVIEW_INCOMPLETE", "VERDICT_MISMATCH"}
+
+
 def make_build_card(llm: ScreeningLLMPort):
     async def build_card(state: CandidateScreeningState) -> dict:
         issues = [
             {"issue_code": c["issue_code"], "summary": c["summary"], "source": c["source"]}
             for c in open_issues(state)
         ]
-        questions = await llm.interview_questions(issues)
-        return {
-            "final_decision": decide(state),
-            "interview_questions": [q.model_dump() for q in questions.questions],
-        }
+        update: dict = {"final_decision": decide(state).value}
+        try:
+            questions = (await llm.interview_questions(issues)).questions
+            update["interview_questions"] = [q.model_dump() for q in questions]
+        except Exception as e:  # noqa: BLE001 — 질문은 쟁점 코드로 만든 기본 질문으로 대신
+            update["interview_questions"] = fallback_questions(issues)
+            update["errors"] = llm_error(state, "build_card", e)
+        return update
 
     return build_card

@@ -3,9 +3,9 @@
 독립성(D6): 각 검토자 payload에는 상대 검토 결과를 넣지 않는다. 서로 다른 상태 키에 기록한다.
 payload에는 가명·추출된 사실·코드만 넣는다 (이름·원문·희망 연봉 없음).
 """
-from src.screening.domain.enums import ConflictSource
+from src.screening.domain.enums import ConflictSource, IssueCode
 from src.screening.domain.state import CandidateScreeningState
-from src.screening.infrastructure.langgraph.nodes.common import conflict
+from src.screening.infrastructure.langgraph.nodes.common import conflict, llm_error
 from src.screening.infrastructure.langgraph.schemas import (
     ReviewerRole,
     ReviewOut,
@@ -70,13 +70,33 @@ def _in_scope(result: ReviewOut, allowed: set[str]) -> ReviewOut:
     return result.model_copy(update={"issues": [i for i in result.issues if i.issue_code in allowed]})
 
 
+def failed_review(role: ReviewerRole) -> ReviewOut:
+    """LLM 검토 실패 시 대신 넣는 결과. HOLD라서 PASS로 흘러가지 않고,
+    상대가 다른 의견이면 미합의 → supervisor 재검토 라운드에서 다시 호출된다(자연스러운 재시도)."""
+    name = "실무 리드" if role == "tech" else "HR"
+    return ReviewOut(verdict="HOLD", summary=f"{name} AI 검토 실패 — 사람이 직접 확인해야 합니다", issues=[])
+
+
+def _failure_conflict(attempt: int, role: ReviewerRole, stage: str) -> list:
+    name = "실무 리드" if role == "tech" else "HR"
+    return [conflict(attempt, ConflictSource.SYSTEM, IssueCode.REVIEW_INCOMPLETE, f"{name} AI {stage} 실패")]
+
+
 def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
     source = ConflictSource.TECH if role == "tech" else ConflictSource.HR
     allowed = allowed_codes(role, role_spec)
 
     async def reviewer(state: CandidateScreeningState) -> dict:
-        result = _in_scope(await llm.review(role, _payload(role, state, role_spec)), scoped_codes(allowed, state))
         attempt = state.get("reconciliation_attempts", 0)
+        try:
+            raw = await llm.review(role, _payload(role, state, role_spec))
+        except Exception as e:  # noqa: BLE001 — 그래프를 멈추지 않고 HOLD + 기록
+            return {
+                f"{role}_review": failed_review(role).model_dump(mode="json"),
+                "conflict_reasons": _failure_conflict(attempt, role, "검토"),
+                "errors": llm_error(state, f"{role}_review", e, attempt=attempt),
+            }
+        result = _in_scope(raw, scoped_codes(allowed, state))
         return {
             f"{role}_review": result.model_dump(mode="json"),
             "conflict_reasons": _to_conflicts(attempt, source, result),
@@ -93,10 +113,20 @@ def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
         tech = ReviewOut.model_validate(state["tech_review"])
         hr = ReviewOut.model_validate(state["hr_review"])
         # 독립 결과(tech_review/hr_review)는 그대로 두고, 상대를 본 뒤의 결과는 따로 기록
-        tech_after = _in_scope(await llm.critique("tech", own=tech, other=hr), tech_allowed)
-        hr_after = _in_scope(await llm.critique("hr", own=hr, other=tech), scoped_codes(hr_allowed, state))
         attempt = state.get("reconciliation_attempts", 0)
-        return {
+        errors, failed = [], []
+
+        async def revise(role: ReviewerRole, own: ReviewOut, other: ReviewOut, allowed: set[str]) -> ReviewOut:
+            try:
+                return _in_scope(await llm.critique(role, own=own, other=other), allowed)
+            except Exception as e:  # noqa: BLE001 — 상호 검토 실패: 독립 검토 결과를 그대로 유지
+                errors.extend(llm_error(state, "peer_critique", e, role=role, attempt=attempt))
+                failed.append(role)
+                return own
+
+        tech_after = await revise("tech", tech, hr, tech_allowed)
+        hr_after = await revise("hr", hr, tech, scoped_codes(hr_allowed, state))
+        update = {
             "peer_critique": {
                 "tech": tech_after.model_dump(mode="json"),
                 "hr": hr_after.model_dump(mode="json"),
@@ -105,5 +135,8 @@ def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
             "conflict_reasons": _to_conflicts(attempt, ConflictSource.TECH, tech_after)
             + _to_conflicts(attempt, ConflictSource.HR, hr_after),
         }
+        if errors:
+            update["errors"] = errors
+        return update
 
     return peer_critique

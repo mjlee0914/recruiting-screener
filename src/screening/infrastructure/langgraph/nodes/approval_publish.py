@@ -32,7 +32,7 @@ def approval(state: CandidateScreeningState) -> dict:
     update: dict = {
         "approval": {
             "action": action,
-            "decision": FinalDecision(decision) if action == "approve" else None,
+            "decision": FinalDecision(decision).value if action == "approve" else None,
             "comment": answer.get("comment"),
         }
     }

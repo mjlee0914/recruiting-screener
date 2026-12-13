@@ -5,7 +5,11 @@ supervisor의 LLM은 재검토 지시문만 쓴다.
 """
 from src.screening.domain.enums import ConflictSource, IssueCode
 from src.screening.domain.state import CandidateScreeningState
-from src.screening.infrastructure.langgraph.nodes.common import conflict, open_issues
+from src.screening.infrastructure.langgraph.nodes.common import (
+    conflict,
+    llm_error,
+    open_issues,
+)
 from src.screening.infrastructure.langgraph.schemas import ScreeningLLMPort
 
 
@@ -14,10 +18,14 @@ def make_supervisor(llm: ScreeningLLMPort):
         # reconcile에서 미합의로 돌아온 경우에만 할 일이 있다: 횟수 +1, 재검토 지시문 작성
         if state.get("is_consensus") is False:
             issues = [{"issue_code": c["issue_code"], "summary": c["summary"]} for c in open_issues(state)]
-            return {
-                "reconciliation_attempts": state.get("reconciliation_attempts", 0) + 1,
-                "review_feedback": await llm.supervisor_feedback(issues),
-            }
+            update = {"reconciliation_attempts": state.get("reconciliation_attempts", 0) + 1}
+            try:
+                update["review_feedback"] = await llm.supervisor_feedback(issues)
+            except Exception as e:  # noqa: BLE001 — 지시문은 코드로 만든 기본 문장으로 대신
+                codes = ", ".join(i["issue_code"] for i in issues) or "의견 차이"
+                update["review_feedback"] = f"다음 쟁점의 근거를 이력서에서 다시 확인하세요: {codes}"
+                update["errors"] = llm_error(state, "supervisor", e)
+            return update
         if "reconciliation_attempts" not in state:  # 첫 방문: 기본값 채우기
             return {"reconciliation_attempts": 0, "review_feedback": None, "errors": []}
         return {}

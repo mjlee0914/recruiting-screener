@@ -6,7 +6,11 @@ PDF 원문은 이 함수의 지역 변수로만 존재하고, 반환(=상태)에
 from src.screening.domain.enums import ConflictSource, IssueCode
 from src.screening.domain.service.ports import ResumeSourcePort
 from src.screening.domain.state import CandidateScreeningState
-from src.screening.infrastructure.langgraph.nodes.common import add_error, conflict
+from src.screening.infrastructure.langgraph.nodes.common import (
+    add_error,
+    conflict,
+    llm_error,
+)
 from src.screening.infrastructure.langgraph.schemas import ScreeningLLMPort
 from src.screening.infrastructure.pdf_parser import parse_pdf
 from src.shared.core.exceptions import ResumeSourceError
@@ -53,9 +57,20 @@ def make_doc_verify(resume_source: ResumeSourcePort, llm: ScreeningLLMPort):
             }
 
         # 4) 사실 추출. 숨은 글씨는 이미 빠져 있다
-        extracted = await llm.extract_facts(
-            [{"file_ref": d.file_ref, "pages": d.pages} for d in readable]
-        )
+        try:
+            extracted = await llm.extract_facts(
+                [{"file_ref": d.file_ref, "pages": d.pages} for d in readable]
+            )
+        except Exception as e:  # noqa: BLE001 — LLM 실패: 추측하지 않고 '사실 없음' → build_card 가드가 HOLD
+            new_conflicts.append(
+                conflict(0, ConflictSource.SYSTEM, IssueCode.REVIEW_INCOMPLETE,
+                         "AI 사실 추출 실패 — 이력서를 사람이 직접 확인해야 함")
+            )
+            return {
+                "resume_facts": {"facts": [], "missing": ["llm_unavailable"], "injection_flags": injection_flags},
+                "conflict_reasons": new_conflicts,
+                "errors": llm_error(state, NODE, e),
+            }
         if extracted.missing:
             new_conflicts.append(
                 conflict(0, ConflictSource.SYSTEM, IssueCode.EVIDENCE_MISSING,

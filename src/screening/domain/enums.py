@@ -38,3 +38,4 @@ class IssueCode(StrEnum):
     INJECTION_SUSPECTED = "INJECTION_SUSPECTED"  # 숨은 글씨 등 프롬프트 인젝션 의심
     EXPERIENCE_MISMATCH = "EXPERIENCE_MISMATCH"  # 지원서 연차와 이력서 경력 기간 불일치
     VERDICT_MISMATCH = "VERDICT_MISMATCH"  # 실무 리드와 HR의 권고가 다름 (reconcile)
+    REVIEW_INCOMPLETE = "REVIEW_INCOMPLETE"  # LLM 호출 실패로 AI 검토 일부가 빠짐 → 사람이 직접 확인
