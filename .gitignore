@@ -9,3 +9,6 @@ __pycache__/
 
 # Claude Code project rules (local only)
 CLAUDE.md
+
+# Google OAuth refresh token, Drive 파일 ID 매핑 (로컬 전용)
+.secrets/
