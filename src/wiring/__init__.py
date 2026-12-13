@@ -65,6 +65,7 @@ async def screening_runtime(settings: Settings, *, ports=None, llm=None, inbox=N
             owner_id=settings.drive_inbox_owner,
             extractor=LlmApplicationExtractor(ports.resume_source, llm),
             interval_s=settings.drive_poll_interval_s,
+            settle_s=settings.drive_inbox_settle_s,
         )
         service.inbox_poller = poller
         task = asyncio.create_task(poller.run_forever())

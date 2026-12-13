@@ -13,7 +13,7 @@ import base64
 import binascii
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 from mcp import ClientSession
@@ -61,6 +61,13 @@ class DriveMcpResumeSource:
         return ResumeFile(file_ref=file_ref, content=decode_pdf(result))
 
 
+def _parse_time(value: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
 class DriveMcpInbox:
     """접수함 폴더 감시용. 폴더 바로 아래 파일만 본다 (하위 폴더 제외)."""
 
@@ -83,7 +90,8 @@ class DriveMcpInbox:
             for f in body.get("files", []):
                 if f.get("trashed") or not f.get("id"):
                     continue
-                files.append(InboxFile(file_id=f["id"], title=f.get("title", ""), mime_type=f.get("mimeType", "")))
+                files.append(InboxFile(file_id=f["id"], title=f.get("title", ""), mime_type=f.get("mimeType", ""),
+                                       created_at=_parse_time(f.get("createdTime"))))
             page_token = body.get("nextPageToken")
             if not page_token:
                 break

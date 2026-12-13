@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     drive_inbox_folder_id: str | None = None
     drive_inbox_owner: str = "demo"  # 자동 시작한 심사의 소유자 (화면 로그인 사용자와 같아야 보임)
     drive_poll_interval_s: float = 60.0
+    drive_inbox_settle_s: float = 30.0  # 이력서·포트폴리오를 나눠 올려도 함께 읽도록 기다리는 시간
 
     # ── Notion MCP (직접 띄운 @notionhq/notion-mcp-server --transport http) ──
     notion_mcp_url: str = "http://127.0.0.1:3000/mcp"

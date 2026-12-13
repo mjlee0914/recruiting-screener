@@ -7,18 +7,23 @@
 - 추출이 실패하면 claim을 풀어 다음 주기에 다시 시도하고, 같은 파일이 MAX_EXTRACT_FAILURES번 실패하면 멈춘다.
 - 가명은 파일 이름에서 만들지 않는다 (실제 이력서 파일 이름엔 이름이 들어 있곤 함).
   JSON의 candidate_alias(영문·숫자만) 또는 파일 ID 해시로 만든다.
+- 포트폴리오: '<이력서 이름>_무엇.pdf'(예: C012.pdf + C012_portfolio.pdf)는 같은 지원자의 추가 서류로 묶는다.
+  한 지원자의 파일이 나눠 올라와도 함께 읽도록, 묶음의 모든 파일이 settle_s초 동안 그대로일 때 시작한다.
+  심사가 시작된 뒤 올라온 추가 서류는 따로 심사하지 않고(claim) 개수만 알린다.
 - 로그에는 파일 이름·지원서 내용 대신 개수와 오류 코드만 남긴다.
 - 심사 결과는 사람이 승인하기 전까지 'AI 권고'다. polling은 시작만 자동이고 승인은 자동이 아니다.
 """
 import asyncio
 import hashlib
 import logging
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from src.screening.application.documents import document_labels
 from src.screening.application.service import ScreenCommand, ScreeningService
 from src.screening.domain.repository.inbox_claim_repository import InboxClaimRepository
 from src.screening.domain.service.ports import (
@@ -54,6 +59,37 @@ def _stem(title: str) -> str:
     return title.rsplit(".", 1)[0] if "." in title else title
 
 
+def group_documents(pdfs: list[InboxFile]) -> dict[str, list[InboxFile]]:
+    """이력서 file_id → [이력서, 추가 서류...]. '<이력서 이름>_무엇.pdf'는 그 이력서의 추가 서류다.
+    이름이 '_'로 여러 번 이어지면 가장 짧은(맨 앞) 이력서에 묶는다. 추가 서류는 파일 이름 순서."""
+    by_stem = {_stem(p.title): p for p in pdfs}
+
+    def root(stem: str) -> str:
+        found = stem
+        while "_" in stem:
+            stem = stem.rsplit("_", 1)[0]
+            if stem in by_stem:
+                found = stem
+        return found
+
+    groups: dict[str, list[InboxFile]] = {}
+    for pdf in sorted(pdfs, key=lambda p: (len(_stem(p.title)), p.title)):
+        main = by_stem[root(_stem(pdf.title))]
+        groups.setdefault(main.file_id, []).append(pdf)
+    return groups
+
+
+@dataclass(frozen=True)
+class InboxEntry:
+    """접수함의 지원자 한 명(이력서 + 추가 서류 묶음). 파일 이름은 담지 않는다 (실제 이름이 들어 있을 수 있음)."""
+    state: str  # started | processing | settling | waiting_form | invalid_form | retrying | extract_failed
+    documents: tuple[str, ...]  # ("이력서", "포트폴리오")
+    has_form: bool  # 같은 이름의 지원서 JSON이 있는가
+    uploaded_at: datetime  # 묶음에서 가장 먼저 올라온 시각 (Drive 값이 없으면 처음 본 시각)
+    thread_id: str | None = None
+    late_documents: int = 0  # 심사 시작 뒤 올라와 반영하지 못한 추가 서류 수
+
+
 @dataclass
 class InboxStatus:
     last_checked_at: datetime | None = None
@@ -62,6 +98,10 @@ class InboxStatus:
     waiting_for_form: int = 0  # 추출기가 없을 때: 지원서 JSON이 없어 대기 중인 PDF 수
     invalid_form: int = 0  # 마지막 확인 때 지원서 JSON 형식이 잘못된 PDF 수
     extract_failed: int = 0  # 이력서에서 지원서 정보 추출을 MAX번 실패해 멈춘 PDF 수
+    settling: int = 0  # 방금 올라와 같은 지원자의 다른 서류를 기다리는 이력서 수
+    with_portfolio: int = 0  # 자동 시작한 심사 중 포트폴리오가 함께 있던 수
+    late_attachments: int = 0  # 심사 시작 뒤 올라와 반영하지 못한 추가 서류 수
+    entries: list["InboxEntry"] = field(default_factory=list)  # 마지막 확인 때 접수함에 있던 지원자별 묶음
     last_error: str | None = None  # 오류 코드만
 
 
@@ -73,7 +113,10 @@ class DriveInboxPoller:
     owner_id: str
     extractor: ApplicationExtractorPort | None = None  # 없으면 지원서 JSON이 올 때까지 대기
     interval_s: float = 60.0
+    settle_s: float = 0.0  # 묶음의 파일이 이 시간 동안 그대로여야 시작 (나눠 올린 포트폴리오 기다리기)
     status: InboxStatus = field(default_factory=InboxStatus)
+    _first_seen: dict[str, float] = field(default_factory=dict)  # file_id → 처음 본 시각(monotonic)
+    _first_seen_at: dict[str, datetime] = field(default_factory=dict)  # file_id → 처음 본 시각(표시용)
     _failures: dict[str, int] = field(default_factory=dict)  # file_id → 추출 실패 횟수
 
     async def poll_once(self) -> list[str]:
@@ -86,34 +129,76 @@ class DriveInboxPoller:
 
         forms = {_stem(f.title): f for f in files if f.title.lower().endswith(".json")}
         pdfs = [f for f in files if f.mime_type == PDF or f.title.lower().endswith(".pdf")]
-        started, from_resume, waiting, invalid = [], 0, 0, 0
-        for pdf in pdfs:
-            if await self.claims.is_claimed(pdf.file_id):
-                continue
+        now, wall = time.monotonic(), datetime.now(UTC)
+        for f in pdfs:
+            self._first_seen.setdefault(f.file_id, now)
+            self._first_seen_at.setdefault(f.file_id, wall)
+        started, from_resume, with_portfolio, waiting, invalid, settling, late = [], 0, 0, 0, 0, 0, 0
+        entries: list[InboxEntry] = []
+        for main_id, docs in group_documents(pdfs).items():
+            pdf, attachments = docs[0], docs[1:]
             form_file = forms.get(_stem(pdf.title))
+
+            def record(state: str, thread_id: str | None = None, late_documents: int = 0,
+                       docs: list[InboxFile] = docs, form_file: InboxFile | None = form_file) -> None:
+                entries.append(InboxEntry(
+                    state=state,
+                    documents=tuple(document_labels([d.file_id for d in docs])),
+                    has_form=form_file is not None,
+                    uploaded_at=min(d.created_at or self._first_seen_at[d.file_id] for d in docs),
+                    thread_id=thread_id,
+                    late_documents=late_documents,
+                ))
+
+            if await self.claims.is_claimed(main_id):
+                # 이미 심사한 지원자: 나중에 올라온 추가 서류는 따로 심사하지 않게 차지만 한다
+                for extra in attachments:
+                    if not await self.claims.is_claimed(extra.file_id) and await self.claims.claim(extra.file_id, self.owner_id):
+                        late += 1
+                late_docs = sum([await self.claims.thread_for(a.file_id) is None for a in attachments])
+                thread_id = await self.claims.thread_for(main_id)
+                record("started" if thread_id else "processing", thread_id, late_docs)
+                continue
+            if any(now - self._first_seen[d.file_id] < self.settle_s for d in docs):
+                settling += 1  # 같은 지원자의 서류가 더 올라올 수 있어 잠시 기다린다
+                record("settling")
+                continue
             if form_file is None and self.extractor is None:
                 waiting += 1
+                record("waiting_form")
                 continue
             if form_file is None and self._failures.get(pdf.file_id, 0) >= MAX_EXTRACT_FAILURES:
+                record("extract_failed")
                 continue
             form = None
             if form_file is not None:
                 form = await self._read_form(form_file)
                 if form is None:
                     invalid += 1
+                    record("invalid_form")
                     continue
             # 비싼 추출(LLM)을 두 poller가 같이 하지 않도록 먼저 차지한다
             if not await self.claims.claim(pdf.file_id, self.owner_id):
+                record("processing")
                 continue
             cmd = self._command(pdf, form) if form else await self._extract(pdf)
             if cmd is None:
                 await self.claims.release(pdf.file_id)  # 다음 주기에 다시 시도
+                failed_out = self._failures.get(pdf.file_id, 0) >= MAX_EXTRACT_FAILURES
+                record("extract_failed" if failed_out else "retrying")
                 continue
+            cmd = replace(cmd, resume_files=[pdf.file_id] + [a.file_id for a in attachments])
             thread_id = await self.service.screen(self.owner_id, cmd)
             await self.claims.attach_thread(pdf.file_id, thread_id)
+            for extra in attachments:  # 추가 서류도 이 심사에 쓰였으니 따로 심사하지 않게
+                if await self.claims.claim(extra.file_id, self.owner_id):
+                    await self.claims.attach_thread(extra.file_id, thread_id)
             started.append(thread_id)
             from_resume += form is None
+            with_portfolio += bool(attachments)
+            record("started", thread_id)
 
+        entries.sort(key=lambda e: e.uploaded_at, reverse=True)
         self.status = InboxStatus(
             last_checked_at=datetime.now(UTC),
             started=self.status.started + len(started),
@@ -121,11 +206,15 @@ class DriveInboxPoller:
             waiting_for_form=waiting,
             invalid_form=invalid,
             extract_failed=sum(n >= MAX_EXTRACT_FAILURES for n in self._failures.values()),
+            settling=settling,
+            with_portfolio=self.status.with_portfolio + with_portfolio,
+            late_attachments=self.status.late_attachments + late,
+            entries=entries,
         )
-        if started or invalid:
+        if started or invalid or late:
             logger.info(
-                "drive inbox: started=%d from_resume=%d waiting=%d invalid=%d",
-                len(started), from_resume, waiting, invalid,
+                "drive inbox: started=%d with_portfolio=%d from_resume=%d waiting=%d invalid=%d late_attachments=%d",
+                len(started), with_portfolio, from_resume, waiting, invalid, late,
             )
         return started
 
@@ -173,6 +262,9 @@ class DriveInboxPoller:
             last_checked_at=datetime.now(UTC),
             started=self.status.started,
             from_resume=self.status.from_resume,
+            with_portfolio=self.status.with_portfolio,
+            late_attachments=self.status.late_attachments,
+            entries=self.status.entries,  # 확인 실패 때는 마지막으로 본 목록을 유지
             last_error=code,
         )
         logger.warning("drive inbox poll failed: %s", code)

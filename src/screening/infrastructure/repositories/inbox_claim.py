@@ -42,6 +42,16 @@ class PostgresInboxClaimRepository:
                 "UPDATE drive_inbox_claim SET thread_id = %s WHERE file_id = %s", (thread_id, file_id)
             )
 
+    async def thread_for(self, file_id: str) -> str | None:
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "SELECT thread_id::text AS thread_id FROM drive_inbox_claim WHERE file_id = %s", (file_id,)
+            )
+            row = await cur.fetchone()
+            if row is None:
+                return None
+            return row["thread_id"] if isinstance(row, dict) else row[0]  # 앱 풀은 dict_row
+
     async def release(self, file_id: str) -> None:
         async with self._pool.connection() as conn:
             await conn.execute("DELETE FROM drive_inbox_claim WHERE file_id = %s AND thread_id IS NULL", (file_id,))
@@ -67,6 +77,10 @@ class InMemoryInboxClaimRepository:
 
     async def attach_thread(self, file_id: str, thread_id: str) -> None:
         self._rows[file_id]["thread_id"] = thread_id
+
+    async def thread_for(self, file_id: str) -> str | None:
+        row = self._rows.get(file_id)
+        return row["thread_id"] if row else None
 
     async def release(self, file_id: str) -> None:
         async with self._lock:

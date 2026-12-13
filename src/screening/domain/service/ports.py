@@ -5,6 +5,7 @@
 실패하면 shared.core.exceptions의 PortError 하위 예외를 던진다.
 """
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from src.screening.domain.enums import SalaryPosition
@@ -37,8 +38,9 @@ class ApplicationExtractorPort(Protocol):
 @dataclass(frozen=True)
 class InboxFile:
     file_id: str
-    title: str  # 파일 이름. 실제 이력서는 이름이 들어 있을 수 있어 가명·로그에 쓰지 않는다
+    title: str  # 파일 이름. 실제 이력서는 이름이 들어 있을 수 있어 가명·로그·화면에 쓰지 않는다
     mime_type: str
+    created_at: datetime | None = None  # Drive에 올라온 시각 (모르면 None)
 
 
 class ResumeInboxPort(Protocol):

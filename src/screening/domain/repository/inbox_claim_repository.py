@@ -15,6 +15,10 @@ class InboxClaimRepository(Protocol):
 
     async def attach_thread(self, file_id: str, thread_id: str) -> None: ...
 
+    async def thread_for(self, file_id: str) -> str | None:
+        """이 파일로 시작한 심사의 thread_id (없으면 None). 접수함 화면에서 지원자로 잇는 데 쓴다."""
+        ...
+
     async def release(self, file_id: str) -> None:
         """심사를 시작하지 못했을 때 기록을 지워 다음 주기에 다시 시도하게 한다."""
         ...
