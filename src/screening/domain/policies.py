@@ -1,6 +1,7 @@
 """순수 규칙 (외부 연동 없음, 입력이 같으면 결과도 같음)."""
 import hashlib
 from dataclasses import dataclass
+from datetime import date
 
 from src.screening.domain.enums import IssueCode, SalaryPosition
 
@@ -55,3 +56,43 @@ def open_issues(state: dict) -> list[dict]:
         for c in latest.values()
         if not c["resolved"] and c["issue_code"] != IssueCode.VERDICT_MISMATCH
     ]
+
+
+# ── 이력서 기간 → 총 경력 연수 (지원서 없이 PDF만 올라온 경우, D14 보완 2) ──
+def _month_index(ym: str) -> int:
+    """'2022.12' → 연*12+월. 형식이 틀리면 ValueError."""
+    year, month = ym.strip().replace("-", ".").split(".")[:2]
+    y, m = int(year), int(month)
+    if not (1900 <= y <= 2100 and 1 <= m <= 12):
+        raise ValueError(ym)
+    return y * 12 + m
+
+
+def _months(periods: list[tuple[str, str | None]], today: date) -> set[int]:
+    """기간 목록 → 포함된 달의 집합.
+
+    끝난 기간은 시작·끝 달을 모두 센다 (2023.01–2023.12 = 12개월).
+    끝이 None(재직 중)이면 이번 달은 아직 안 끝났으므로 빼고 센다 (2022.12–재직 중, 오늘 2026.12 → 48개월).
+    """
+    now = today.year * 12 + today.month
+    months: set[int] = set()
+    for start, end in periods:
+        s = _month_index(start)
+        e = now - 1 if end is None else min(_month_index(end), now)
+        months.update(range(s, e + 1))
+    return months
+
+
+def total_years(
+    employments: list[tuple[str, str | None]],
+    leaves: list[tuple[str, str | None]],
+    today: date,
+) -> float | None:
+    """겹치는 근무 기간은 한 번만 세고, 명시된 휴직 기간은 뺀다. 근무 기간이 없으면 None.
+
+    LLM에게 덧셈을 맡기지 않고 코드로 계산한다 (결정적·테스트 가능).
+    """
+    if not employments:
+        return None
+    worked = _months(employments, today) - _months(leaves, today)
+    return round(len(worked) / 12, 1)

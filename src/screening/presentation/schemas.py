@@ -52,6 +52,9 @@ class DossierResponse(BaseModel):
     thread_id: str
     candidate_alias: str | None
     target_role: str | None
+    years_of_exp: float | None = None
+    available_in_weeks: int | None = None
+    application_source: Literal["form", "resume"] = "form"  # resume = 지원서 없이 이력서에서 추출
     status: Literal["running", "awaiting_approval", "approved", "published", "rejected", "failed"]
     current_step: str | None
     ai_recommendation: FinalDecision | None

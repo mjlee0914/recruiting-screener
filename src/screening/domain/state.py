@@ -53,7 +53,8 @@ class CandidateScreeningState(TypedDict):
     resume_files: list[str]  # 읽을 파일 참조 목록 (이력서 + 포트폴리오 등, C012)
     candidate_alias: str  # 화면·트레이스용 가명 (예: C-007). 실명 대신 사용
     target_role: str  # 지원 직무 (예: backend-engineer). 루브릭·프롬프트 선택 기준
-    years_of_exp: float  # 지원서에 적은 총 경력 연수 (D14: 이력서가 아닌 지원서 메타)
+    years_of_exp: float | None  # 총 경력 연수. 지원서 값, 지원서가 없으면 이력서 기간으로 계산한 값 (계산 불가면 None)
+    application_source: str  # 'form'(지원서 제출) | 'resume'(지원서 없음 → 이력서에서 추출, D14 보완 2)
     available_in_weeks: int | None  # 입사 가능 시점(주). H3 확인용. 희망 연봉은 상태가 아니라 ScreeningContext로
 
     # 서류 검증 (doc_verify) ──

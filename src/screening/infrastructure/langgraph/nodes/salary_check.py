@@ -21,6 +21,14 @@ def make_salary_check(salary_band: SalaryBandPort):
         if desired is None:
             return {"salary_check": {"band_level": None, "position": SalaryPosition.NOT_PROVIDED}}
 
+        if state.get("years_of_exp") is None:  # 경력 연수를 몰라 밴드를 고를 수 없음 → MCP 호출 안 함
+            return {
+                "salary_check": {"band_level": None, "position": SalaryPosition.UNKNOWN},
+                "conflict_reasons": [
+                    conflict(0, ConflictSource.SYSTEM, IssueCode.SALARY_UNKNOWN, "경력 연수 확인 불가로 처우 확인 불가")
+                ],
+            }
+
         try:
             result = await salary_band.compare(state["years_of_exp"], desired)
         except SalaryBandError as e:  # MCP 실패 → 폴백: 처우 확인 불가 쟁점으로 남기고 계속

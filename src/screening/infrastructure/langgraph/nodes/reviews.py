@@ -30,6 +30,7 @@ def _payload(role: ReviewerRole, state: CandidateScreeningState, role_spec: dict
         **common,
         "hr_checks": role_spec.get("hr_checks", []),
         "years_of_exp": state["years_of_exp"],
+        "application_source": state.get("application_source", "form"),
         "available_in_weeks": state.get("available_in_weeks"),
         "salary_check": state["salary_check"],
     }
@@ -50,6 +51,21 @@ def allowed_codes(role: ReviewerRole, role_spec: dict) -> set[str]:
     return {h["id"] for h in role_spec.get("hr_checks", [])}
 
 
+def scoped_codes(allowed: set[str], state: CandidateScreeningState) -> set[str]:
+    """상태에 따라 판단하지 않는 HR 항목을 뺀다 (LLM이 올려도 코드가 버림).
+
+    - H2: 지원서 없이 이력서에서 경력을 계산했으면 자기 자신과 비교라 뺀다.
+    - H3: 입사 가능 시점을 안 적었으면 희망 연봉 미제시(D14 보완)와 같이 쟁점이 아니라
+          '처우 협의 단계에서 확인'으로 둔다.
+    """
+    excluded = set()
+    if state.get("application_source") == "resume":
+        excluded.add("H2")
+    if state.get("available_in_weeks") is None:
+        excluded.add("H3")
+    return allowed - excluded
+
+
 def _in_scope(result: ReviewOut, allowed: set[str]) -> ReviewOut:
     return result.model_copy(update={"issues": [i for i in result.issues if i.issue_code in allowed]})
 
@@ -59,7 +75,7 @@ def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
     allowed = allowed_codes(role, role_spec)
 
     async def reviewer(state: CandidateScreeningState) -> dict:
-        result = _in_scope(await llm.review(role, _payload(role, state, role_spec)), allowed)
+        result = _in_scope(await llm.review(role, _payload(role, state, role_spec)), scoped_codes(allowed, state))
         attempt = state.get("reconciliation_attempts", 0)
         return {
             f"{role}_review": result.model_dump(mode="json"),
@@ -78,7 +94,7 @@ def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
         hr = ReviewOut.model_validate(state["hr_review"])
         # 독립 결과(tech_review/hr_review)는 그대로 두고, 상대를 본 뒤의 결과는 따로 기록
         tech_after = _in_scope(await llm.critique("tech", own=tech, other=hr), tech_allowed)
-        hr_after = _in_scope(await llm.critique("hr", own=hr, other=tech), hr_allowed)
+        hr_after = _in_scope(await llm.critique("hr", own=hr, other=tech), scoped_codes(hr_allowed, state))
         attempt = state.get("reconciliation_attempts", 0)
         return {
             "peer_critique": {

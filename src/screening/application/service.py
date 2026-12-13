@@ -37,9 +37,10 @@ class ScreenCommand:
     candidate_alias: str
     target_role: str
     resume_files: list[str]
-    declared_years_of_exp: float
+    declared_years_of_exp: float | None
     desired_salary: int | None
     available_in_weeks: int | None
+    application_source: str = "form"  # 'resume' = 지원서 없이 이력서에서 추출
 
 
 @dataclass
@@ -69,6 +70,7 @@ class ScreeningService:
             "candidate_alias": cmd.candidate_alias,
             "target_role": cmd.target_role,
             "years_of_exp": cmd.declared_years_of_exp,
+            "application_source": cmd.application_source,
             "available_in_weeks": cmd.available_in_weeks,
         }
         context = ScreeningContext(desired_salary=cmd.desired_salary)  # 상태·체크포인트에 안 남음
@@ -139,6 +141,9 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
         "thread_id": thread_id,
         "candidate_alias": v.get("candidate_alias"),
         "target_role": v.get("target_role"),
+        "years_of_exp": v.get("years_of_exp"),
+        "available_in_weeks": v.get("available_in_weeks"),
+        "application_source": v.get("application_source", "form"),
         "status": _status(v, next_nodes, failed),
         "current_step": NODE_LABELS.get(next_nodes[0]) if next_nodes else None,
         "ai_recommendation": v.get("final_decision"),

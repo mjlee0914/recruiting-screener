@@ -7,9 +7,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from src.screening.infrastructure.langgraph.schemas import (
+    ApplicationExtractOut,
     Fact,
     InterviewQuestion,
     InterviewQuestionsOut,
+    Period,
     ResumeFactsOut,
     ReviewerRole,
     ReviewIssue,
@@ -38,10 +40,17 @@ class ScriptedLLM:
     hr: list[ReviewOut]
     facts: ResumeFactsOut = field(default_factory=lambda: DEFAULT_FACTS.model_copy())
     calls: Counter = field(default_factory=Counter)  # 메서드별 호출 횟수
+    application: ApplicationExtractOut = field(
+        default_factory=lambda: ApplicationExtractOut(employments=[Period(start="2022.01")])
+    )
 
     async def extract_facts(self, documents: list[dict]) -> ResumeFactsOut:
         self.calls["extract_facts"] += 1
         return self.facts
+
+    async def extract_application(self, documents: list[dict]) -> ApplicationExtractOut:
+        self.calls["extract_application"] += 1
+        return self.application
 
     async def review(self, role: ReviewerRole, payload: dict) -> ReviewOut:
         self.calls[f"review_{role}"] += 1

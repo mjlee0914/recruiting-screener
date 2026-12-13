@@ -21,6 +21,18 @@ class ResumeSourcePort(Protocol):
     async def fetch(self, file_ref: str) -> ResumeFile: ...
 
 
+# ── 지원서 정보 추출 (지원서 JSON 없이 이력서 PDF만 올라온 경우) ──
+@dataclass(frozen=True)
+class ExtractedApplication:
+    declared_years_of_exp: float | None  # 이력서 근무 기간으로 계산 (휴직 제외). 기간이 없으면 None
+    desired_salary: int | None  # 이력서에 적혀 있을 때만. runtime context로만 넘기고 상태에 넣지 않는다
+    available_in_weeks: int | None
+
+
+class ApplicationExtractorPort(Protocol):
+    async def extract(self, file_ref: str) -> ExtractedApplication: ...
+
+
 # ── 접수함 폴더 감시 (Drive polling) ──
 @dataclass(frozen=True)
 class InboxFile:

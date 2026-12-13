@@ -41,7 +41,9 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 
 **Drive 접수함 자동 심사 (polling)**: `RESUME_SOURCE=drive`이고 `DRIVE_INBOX_FOLDER_ID`가 있으면 앱이 그 폴더를 주기적으로 확인합니다.
 - 설정: `DRIVE_INBOX_FOLDER_ID`(감시할 폴더), `DRIVE_INBOX_OWNER`(자동 심사의 소유자, 기본 `demo` → 화면은 `/demo/login?user=demo`로 봄), `DRIVE_POLL_INTERVAL_S`(기본 60초)
-- 폴더에 **이력서 PDF와 같은 이름의 지원서 JSON**(예: `C001.pdf` + `C001.json`)을 올리면 심사가 시작됩니다. JSON이 없으면 '대기'로 두고 다음 주기에 다시 봅니다.
+- 폴더에 **이력서 PDF만 올려도** 심사가 시작됩니다. 같은 이름의 지원서 JSON(예: `C001.pdf` + `C001.json`)이 있으면 그것을 우선 씁니다.
+- JSON이 없으면 이력서에서 지원서 항목을 추출합니다(D14 보완 2): LLM은 근무·휴직 기간과 명시된 희망 연봉·입사 시점만 옮겨 적고, 총 경력 연수는 코드가 계산합니다(겹친 기간은 한 번만, 휴직 제외). 이때는 H2(지원서 경력 vs 이력서 기간)를 판단하지 않고, 화면에 "지원서 없음"으로 표시합니다.
+- 추출이 실패하면 다음 주기에 다시 시도하고, 같은 파일이 3번 실패하면 멈춥니다(같은 이름의 JSON을 올리면 그것으로 시작).
 - 지원서 JSON 필드: `declared_years_of_exp`(필수), `desired_salary`·`available_in_weeks`(선택), `candidate_alias`(선택, 영문·숫자만. 없으면 파일 ID 해시로 `D-xxxxxxxx`)
 - 시작만 자동입니다. 승인과 Notion 발행은 지금처럼 사람이 결정하고, 승인한 카드는 결정(합격·보류·불합격 권고)과 상관없이 모두 Notion에 남깁니다.
 - 목록 화면은 15초마다 새로 고쳐 진행 상태를 보여 주고, 입력 중일 때는 건너뜁니다.
@@ -76,7 +78,9 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 
 ## 3. 실제로 실행한 테스트와 결과
 
-`uv run pytest -q` → **58 passed** (Drive 접수함 polling 테스트 10개 추가: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim) (2026-12-13, 로컬 Postgres 컨테이너 실행 상태). `ruff check src tests scripts/demo` 통과.
+`uv run pytest -q` → **76 passed**
+- Drive 접수함 polling 테스트: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim
+- 이력서 추출 테스트: 경력 연수 계산(겹침·휴직·재직 중), 스캔본은 LLM 미호출, 잘못된 LLM 출력은 '확인 불가', 추출 시 H2 제외, 입사 시점 미제시면 H3 제외, 경력 미상이면 연봉 MCP 미호출, JSON 우선, 추출 실패 재시도·3회 후 중단 (2026-12-13, 로컬 Postgres 컨테이너 실행 상태). `ruff check src tests scripts/demo` 통과.
 
 | §9 검증 항목 | 테스트 | 결과 |
 |---|---|---|
@@ -107,7 +111,14 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 
 실제 Drive 접수함 polling (fake LLM, 2026-12-13): 폴더에 PDF 5개(C001·C003·C005·C007·C008)만 있을 때 5건 모두 '지원서 대기', 시작 0건.
 `C001.json`을 올린 뒤 다시 확인하니 C001만 시작 → Drive에서 PDF를 받아 승인 대기까지 진행, 나머지 4건은 대기 유지, 다음 확인에서 중복 시작 0건.
-실행 중인 앱(uvicorn)에 켜서 실제 LLM으로 돌려 보지는 않았습니다.
+실행 중인 앱에서도 실제 LLM으로 C001이 자동 시작되어 승인 대기(조건부 합격 권고)까지 간 것을 확인했습니다.
+
+이력서에서 지원서 항목 추출 (실제 LLM, 합성 이력서 13장, 각 1회): 지원서에 적힌 경력과 비교
+- 11장 일치 또는 0.1년 차이 (C004 4.7 → 4.8, 월 단위 반올림)
+- C006(기간 불명확)·C007(스캔본) → '확인 불가'로 추측하지 않음
+- C009: 지원서 5.0년, 추출 4.0년 (정답 약 3.9년). 이력서 기준 값이 나오는 것이 맞지만, **지원서 없이 심사하면 C009 같은 '지원서 경력 부풀리기'는 잡을 수 없음** (H2를 판단하지 않으므로)
+- CF3B: 휴직 1년 제외 3.0년 (정확)
+- 합성 이력서에는 희망 연봉·입사 시점이 없어 모두 미추출 → 처우는 '미제시', H3(입사 시점)도 쟁점이 아니라 '처우 협의 단계에서 확인'으로 처리 (처음 실행에서는 4건 모두 H3가 쟁점으로 떠서 이렇게 바꿈)
 
 LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰입니다.
 

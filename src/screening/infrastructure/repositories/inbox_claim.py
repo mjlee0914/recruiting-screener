@@ -42,6 +42,10 @@ class PostgresInboxClaimRepository:
                 "UPDATE drive_inbox_claim SET thread_id = %s WHERE file_id = %s", (thread_id, file_id)
             )
 
+    async def release(self, file_id: str) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute("DELETE FROM drive_inbox_claim WHERE file_id = %s AND thread_id IS NULL", (file_id,))
+
 
 class InMemoryInboxClaimRepository:
     def __init__(self):
@@ -63,3 +67,9 @@ class InMemoryInboxClaimRepository:
 
     async def attach_thread(self, file_id: str, thread_id: str) -> None:
         self._rows[file_id]["thread_id"] = thread_id
+
+    async def release(self, file_id: str) -> None:
+        async with self._lock:
+            row = self._rows.get(file_id)
+            if row and row["thread_id"] is None:
+                del self._rows[file_id]

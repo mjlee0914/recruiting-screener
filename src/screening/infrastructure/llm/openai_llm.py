@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 from src.screening.infrastructure.langgraph.schemas import (
+    ApplicationExtractOut,
     InterviewQuestionsOut,
     ResumeFactsOut,
     ReviewerRole,
@@ -44,6 +45,10 @@ class OpenAIScreeningLLM:
     async def extract_facts(self, documents: list[dict]) -> ResumeFactsOut:
         rubric = json.dumps(self._spec.get("requirements", {}), ensure_ascii=False)
         return await self._ask(ResumeFactsOut, self._prompt("doc_verify", rubric=rubric), documents)
+
+    async def extract_application(self, documents: list[dict]) -> ApplicationExtractOut:
+        system = self._prompts[f"screening/{self._role}/application"]
+        return await self._ask(ApplicationExtractOut, system, documents)
 
     async def review(self, role: ReviewerRole, payload: dict) -> ReviewOut:
         feedback = f"[재검토 지시]\n{payload['feedback']}" if payload.get("feedback") else ""

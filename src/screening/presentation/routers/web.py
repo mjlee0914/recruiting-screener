@@ -109,6 +109,8 @@ def _inbox_view(service, user: str) -> dict | None:
         "checked": checked,
         "interval": int(poller.interval_s),
         "started": st.started,
+        "from_resume": st.from_resume,
+        "extract_failed": st.extract_failed,
         "waiting": st.waiting_for_form,
         "invalid": st.invalid_form,
         "error": st.last_error,

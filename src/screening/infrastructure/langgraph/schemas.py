@@ -23,6 +23,19 @@ class ResumeFactsOut(BaseModel):
     missing: list[str] = Field(default_factory=list)  # 문서에서 확인할 수 없는 루브릭 항목 (예: R3)
 
 
+# ── 지원서 정보 추출: 이력서에서 기간·처우 조건만 ──
+class Period(BaseModel):
+    start: str = Field(description="YYYY.MM")
+    end: str | None = Field(default=None, description="YYYY.MM, 재직 중이면 null")
+
+
+class ApplicationExtractOut(BaseModel):
+    employments: list[Period] = Field(default_factory=list)  # 회사 근무 기간 (학업·교육 과정 제외)
+    leaves: list[Period] = Field(default_factory=list)  # 휴직·군 복무 등 명시된 기간 (사유는 받지 않음)
+    desired_salary: int | None = None  # 만원 단위, 이력서에 명시된 경우만
+    available_in_weeks: int | None = None  # 이력서에 명시된 경우만
+
+
 # ── tech_review / hr_review / peer_critique ──
 class ReviewIssue(BaseModel):
     issue_code: str  # 루브릭 ID(R3, H3) 또는 IssueCode 값
@@ -52,6 +65,8 @@ class ScreeningLLMPort(Protocol):
     """심사 그래프가 LLM에게 시키는 일 5가지. 입력에는 가명·사실·코드만 넣는다."""
 
     async def extract_facts(self, documents: list[dict]) -> ResumeFactsOut: ...
+
+    async def extract_application(self, documents: list[dict]) -> ApplicationExtractOut: ...
 
     async def review(self, role: ReviewerRole, payload: dict) -> ReviewOut: ...
 
