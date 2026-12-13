@@ -1,6 +1,6 @@
 """API 통합 테스트 (§9 '재시작 후 복구', 소유권 404, 승인 409).
 
-메모리 모드: 항상 실행. Postgres 모드: DATABASE_URL로 접속되면 실행, 아니면 skip.
+메모리 모드: 항상 실행. Postgres 모드: 테스트 전용 DB(DATABASE_URL 이름 + `_test`)에 접속되면 실행, 아니면 skip.
 재시작 테스트는 앱을 닫았다가 같은 DB로 새 앱을 띄워 같은 thread를 이어서 승인한다.
 """
 import asyncio
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from src.main import create_app
 from src.shared.core.config import Settings
+from tests.integration.pg import pg_settings
 
 BODY = {
     "candidate_alias": "C001",
@@ -21,14 +22,8 @@ ALICE, BOB = {"X-User-Id": "alice"}, {"X-User-Id": "bob"}
 
 
 def _pg_settings() -> Settings | None:
-    s = Settings(llm_backend="fake", salary_backend="fake")
-    if s.database_url is None:
-        return None
-    try:
-        psycopg.connect(s.database_url.get_secret_value(), connect_timeout=2).close()
-    except psycopg.OperationalError:
-        return None
-    return s
+    """개발 DB가 아니라 테스트 전용 DB(screener_test)에 연결한 설정 (tests/integration/pg.py)."""
+    return pg_settings()
 
 
 def wait_until_ready(client: TestClient, thread_id: str) -> dict:
