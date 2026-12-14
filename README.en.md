@@ -218,24 +218,27 @@ The flow is the [implementation flow](#implementation-flow) above. ① is the de
 
 ### Walkthrough
 
-> This is a design-reference scenario (to be updated with real run results after implementation). The applicant is synthetic profile `C003`.
+> A **real run** on 2026-12-13 (real Drive, OpenAI LLM, salary band MCP, PostgreSQL). Applicant `D-9cb9866c` is a fictional resume.
+> Of the 10 applicants screened that day, this was the only one where the two reviewers disagreed and went through reconciliation.
 
-Suppose an applicant, Han Jiwoo, arrives with 4.5 years of payments experience and an expected salary of KRW 68 million.
+An applicant with 7.5 years as a data engineer applied for the backend developer role, sending only a resume and a portfolio, with no application form.
 
-| Scene | What happens | Node |
+| Scene | What happened | Node |
 |---|---|---|
-| Setting criteria | Request for "a backend developer who knows payments" → rubric draft → founder reviews and approves | `intake` → ⏸ |
-| Facts only | Extracts only facts with a source location, like "payment failure rate 2.1% → 0.6%". The raw resume is not passed on | `doc_verify` |
-| Salary check | Sends only two values (experience, expected salary) to compare with the band → about 13% above the maximum | `salary_check` |
-| Separate reviews | The tech lead says "pass", HR says "hold", each without knowing the other's view | `tech_review` ∥ `hr_review` |
-| Reconciliation | After seeing each other's views, no consensus in round 1 → the supervisor asks for a re-review of the salary issue only → consensus on "conditional pass" in round 2 | `peer_critique` → `reconcile` → `supervisor` |
-| Decision | The founder approves after reading a card with evidence, issues, and 3 interview questions → published to Notion exactly once | `build_card` → ⏸ → publish |
+| Intake | Two files in the Drive folder are grouped by name into one applicant. With no form, only employment periods are copied from the resume; code computes the 7.5 years | Inbox |
+| Facts only | 10 facts with source locations (resume 9, portfolio 1). No evidence in the documents for running APIs in production (R2) or DB performance work (R3) | `doc_verify` |
+| Salary check | Only experience and expected salary are sent → inside band L3. The amount is stored nowhere | `salary_check` |
+| Separate reviews | Tech lead: **hold** (weak evidence for R2, R3). HR: **pass** (no issues on HR items) | `tech_review` ∥ `hr_review` |
+| Cross-review | HR accepts the tech lead's concern and moves to conditional pass → still no agreement | `peer_critique` → `reconcile` |
+| Re-review | The supervisor asks both to recheck evidence for production APIs and DB design → after reading the tech lead's quotes, HR moves to **hold** and they agree (1 round) | `supervisor` → … → `reconcile` |
+| Card | AI recommendation: hold, with 3 interview questions (production API experience, schema design and query tuning, …). Not a rejection: open points to check in the interview | `build_card` |
+| Decision | Paused in a checkpoint until the founder approves → on approval, published to Notion exactly once | ⏸ → publish |
 
-If there were still no consensus in round 2, it would not force a conclusion; it would hand the case to the founder marked with "unresolved issues".
+Without agreement in round 1 it goes to round 2; if they still disagree, it does not force a conclusion and hands the case to the founder marked with "unresolved issues".
 
-> The founder sets the criteria; the document reviewer extracts only facts; the two reviewers work separately and reconcile up to twice, and if they still disagree, they say so. **The final decision and publishing always belong to the founder.**
+> The document reviewer extracts only facts with evidence; the two reviewers work separately, read each other's evidence and reconcile up to twice, and if they still disagree, they say so. **The final decision and publishing always belong to the founder.**
 
-The full story (15 scenes) is in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) (Korean).
+Quotes for every scene and the limits this run exposed (literal rubric reading, no check on evidence quotes, …) are in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) (Korean).
 
 - At each ⏸ point the graph pauses with its state saved in a PostgreSQL checkpoint. If the server restarts, it resumes from the same point.
 - Routing is decided by state values, not by the LLM, so "at most 2 reconciliation rounds" is guaranteed in code.
@@ -364,7 +367,7 @@ Across the 8 counterfactual pairs (real LLM, 3 runs each), 4 pairs had identical
 - [ ] Langfuse (masked tracing, Prompt Registry, Dataset evaluation)
 - [ ] Outer agent loop + rubric intake
 - [ ] Deep Agent document verification (sub-agents: career timeline, achievement evidence)
-- [ ] Update the `docs/WALKTHROUGH.md` example with real run results
+- [x] Update the `docs/WALKTHROUGH.md` example with real run results
 - [ ] Criteria learning loop (feedback → suggestion → approval → re-evaluation) _(planned)_
 - [ ] More developer rubrics: frontend, data engineering _(planned)_
 
