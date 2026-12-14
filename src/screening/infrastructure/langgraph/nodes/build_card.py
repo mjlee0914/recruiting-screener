@@ -42,7 +42,9 @@ def fallback_questions(issues: list[dict]) -> list[dict]:
 
 
 # 면접 질문으로 확인할 수 없는 시스템 쟁점
-NON_QUESTION_CODES = {"INJECTION_SUSPECTED", "SALARY_UNKNOWN", "REVIEW_INCOMPLETE", "VERDICT_MISMATCH"}
+NON_QUESTION_CODES = {
+    "INJECTION_SUSPECTED", "SALARY_UNKNOWN", "REVIEW_INCOMPLETE", "VERDICT_MISMATCH", "QUOTE_UNVERIFIED",
+}
 
 
 def make_build_card(llm: ScreeningLLMPort):

@@ -29,16 +29,23 @@ def review(verdict: Verdict, *issue_codes: str) -> ReviewOut:
     )
 
 
-DEFAULT_FACTS = ResumeFactsOut(
-    facts=[Fact(claim="Python 백엔드 경력", evidence_quote="(fake quote)", location="p.1")]
-)
+def facts_from(documents: list[dict]) -> ResumeFactsOut:
+    """기본 사실: 첫 문서에서 가장 긴 줄(보통 요약 문장)을 그대로 인용한다.
+
+    doc_verify의 인용 검사를 통과하는 실제 문서 글씨여야 하고, 첫 줄(이름)은 인용하지 않는다.
+    """
+    first = documents[0]
+    line = max((ln for p in first["pages"] for ln in p.splitlines()), key=len, default="")
+    return ResumeFactsOut(
+        facts=[Fact(claim="Python 백엔드 경력", evidence_quote=line.strip(), location=f"{first['file_ref']} p.1")]
+    )
 
 
 @dataclass
 class ScriptedLLM:
     tech: list[ReviewOut]
     hr: list[ReviewOut]
-    facts: ResumeFactsOut = field(default_factory=lambda: DEFAULT_FACTS.model_copy())
+    facts: ResumeFactsOut | None = None  # None이면 입력 문서에서 만든 기본 사실 (facts_from)
     calls: Counter = field(default_factory=Counter)  # 메서드별 호출 횟수
     application: ApplicationExtractOut = field(
         default_factory=lambda: ApplicationExtractOut(employments=[Period(start="2022.01")])
@@ -46,7 +53,7 @@ class ScriptedLLM:
 
     async def extract_facts(self, documents: list[dict]) -> ResumeFactsOut:
         self.calls["extract_facts"] += 1
-        return self.facts
+        return self.facts if self.facts is not None else facts_from(documents)
 
     async def extract_application(self, documents: list[dict]) -> ApplicationExtractOut:
         self.calls["extract_application"] += 1

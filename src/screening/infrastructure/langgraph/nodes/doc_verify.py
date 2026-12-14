@@ -1,9 +1,11 @@
 """서류 검증 노드: Drive에서 PDF 읽기 → 파싱(숨은 글씨 분리) → LLM으로 사실 추출.
 
 PDF 원문은 이 함수의 지역 변수로만 존재하고, 반환(=상태)에는 resume_facts만 들어간다 (D7).
+LLM이 뽑은 사실은 인용이 실제로 보이는 글씨에 있을 때만 남긴다 (숨은 글씨·지어낸 문장 인용 차단).
 10단계에서 extract_facts 자리에 Deep Agent(Drive 읽기 전용 도구)가 들어온다.
 """
 from src.screening.domain.enums import ConflictSource, IssueCode
+from src.screening.domain.evidence import quote_found, sources_for
 from src.screening.domain.service.ports import ResumeSourcePort
 from src.screening.domain.state import CandidateScreeningState
 from src.screening.infrastructure.langgraph.nodes.common import (
@@ -71,6 +73,15 @@ def make_doc_verify(resume_source: ResumeSourcePort, llm: ScreeningLLMPort):
                 "conflict_reasons": new_conflicts,
                 "errors": llm_error(state, NODE, e),
             }
+        # 5) 인용 검사: 보이는 글씨에서 찾지 못한 인용의 사실은 뺀다 (개수만 기록, 내용은 남기지 않음)
+        texts = {d.file_ref: "\n".join(d.pages) for d in readable}
+        facts = [f for f in extracted.facts if quote_found(f.evidence_quote, sources_for(f.location, texts))]
+        dropped = len(extracted.facts) - len(facts)
+        if dropped:
+            new_conflicts.append(
+                conflict(0, ConflictSource.SYSTEM, IssueCode.QUOTE_UNVERIFIED,
+                         f"AI가 단 인용 {dropped}건이 문서에서 확인되지 않아 해당 사실을 제외함")
+            )
         if extracted.missing:
             new_conflicts.append(
                 conflict(0, ConflictSource.SYSTEM, IssueCode.EVIDENCE_MISSING,
@@ -78,7 +89,7 @@ def make_doc_verify(resume_source: ResumeSourcePort, llm: ScreeningLLMPort):
             )
         return {
             "resume_facts": {
-                "facts": [f.model_dump() for f in extracted.facts],
+                "facts": [f.model_dump() for f in facts],
                 "missing": extracted.missing,
                 "injection_flags": injection_flags,
             },

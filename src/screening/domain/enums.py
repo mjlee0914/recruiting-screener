@@ -39,3 +39,4 @@ class IssueCode(StrEnum):
     EXPERIENCE_MISMATCH = "EXPERIENCE_MISMATCH"  # 지원서 연차와 이력서 경력 기간 불일치
     VERDICT_MISMATCH = "VERDICT_MISMATCH"  # 실무 리드와 HR의 권고가 다름 (reconcile)
     REVIEW_INCOMPLETE = "REVIEW_INCOMPLETE"  # LLM 호출 실패로 AI 검토 일부가 빠짐 → 사람이 직접 확인
+    QUOTE_UNVERIFIED = "QUOTE_UNVERIFIED"  # AI가 단 인용이 문서 글씨에 없어 그 사실을 뺌 (doc_verify)

@@ -2,8 +2,11 @@
 
 독립성(D6): 각 검토자 payload에는 상대 검토 결과를 넣지 않는다. 서로 다른 상태 키에 기록한다.
 payload에는 가명·추출된 사실·코드만 넣는다 (이름·원문·희망 연봉 없음).
+검토자는 추출된 사실만 보므로, 쟁점의 근거 인용은 그 사실들의 인용 안에 있어야 한다.
+아니면(데이터 경로·지어낸 문장·지원서 값) 쟁점은 두고 인용·위치만 지운다.
 """
 from src.screening.domain.enums import ConflictSource, IssueCode
+from src.screening.domain.evidence import quote_from_facts
 from src.screening.domain.state import CandidateScreeningState
 from src.screening.infrastructure.langgraph.nodes.common import conflict, llm_error
 from src.screening.infrastructure.langgraph.schemas import (
@@ -76,6 +79,17 @@ def _in_scope(result: ReviewOut, allowed: set[str]) -> ReviewOut:
     return result.model_copy(update={"issues": [i for i in result.issues if i.issue_code in allowed]})
 
 
+def _cited(result: ReviewOut, state: CandidateScreeningState) -> ReviewOut:
+    """추출된 사실의 인용에서 찾을 수 없는 근거 인용은 지운다 (쟁점 자체는 남긴다)."""
+    fact_quotes = [f["evidence_quote"] for f in state["resume_facts"]["facts"]]
+    issues = [
+        i if i.evidence_quote is None or quote_from_facts(i.evidence_quote, fact_quotes)
+        else i.model_copy(update={"evidence_quote": None, "location": None})
+        for i in result.issues
+    ]
+    return result.model_copy(update={"issues": issues})
+
+
 def failed_review(role: ReviewerRole) -> ReviewOut:
     """LLM 검토 실패 시 대신 넣는 결과. HOLD라서 PASS로 흘러가지 않고,
     상대가 다른 의견이면 미합의 → supervisor 재검토 라운드에서 다시 호출된다(자연스러운 재시도)."""
@@ -103,7 +117,7 @@ def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
                 "conflict_reasons": _failure_conflict(attempt, role, "검토"),
                 "errors": llm_error(state, f"{role}_review", e, attempt=attempt),
             }
-        result = _in_scope(raw, scoped_codes(allowed, state))
+        result = _cited(_in_scope(raw, scoped_codes(allowed, state)), state)
         return {
             f"{role}_review": result.model_dump(mode="json"),
             "conflict_reasons": _to_conflicts(attempt, source, result, preferred),
@@ -126,7 +140,7 @@ def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
 
         async def revise(role: ReviewerRole, own: ReviewOut, other: ReviewOut, allowed: set[str]) -> ReviewOut:
             try:
-                return _in_scope(await llm.critique(role, own=own, other=other), allowed)
+                return _cited(_in_scope(await llm.critique(role, own=own, other=other), allowed), state)
             except Exception as e:  # noqa: BLE001 — 상호 검토 실패: 독립 검토 결과를 그대로 유지
                 errors.extend(llm_error(state, "peer_critique", e, role=role, attempt=attempt))
                 failed.append(role)

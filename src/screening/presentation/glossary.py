@@ -17,6 +17,7 @@ SYSTEM_TERMS = {
     "EXPERIENCE_MISMATCH": "지원서의 경력 연수와 이력서 경력 기간이 맞지 않음",
     "VERDICT_MISMATCH": "실무 리드와 HR의 권고가 서로 다름 (합의 조정 대상)",
     "REVIEW_INCOMPLETE": "AI 호출 실패로 검토 일부가 빠짐. 사람이 직접 확인해야 함",
+    "QUOTE_UNVERIFIED": "AI가 단 인용이 문서 글씨에서 확인되지 않아 그 사실을 근거에서 뺌. 원본 확인 권장",
     "text_layer": "글씨 정보가 없는 문서(스캔 이미지)라 내용을 읽지 못함",
     "document_unavailable": "이력서 파일을 불러오지 못함",
     "llm_unavailable": "AI 사실 추출이 실패함",
