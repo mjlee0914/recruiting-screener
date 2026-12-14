@@ -52,7 +52,11 @@ async def screening_runtime(settings: Settings, *, ports=None, llm=None, inbox=N
             role_spec=role_spec,
             checkpointer=checkpointer,
         )
-        return ScreeningService(workflow=LangGraphWorkflow(graph, run_config), owners=owners)
+        return ScreeningService(
+            workflow=LangGraphWorkflow(graph, run_config),
+            owners=owners,
+            resume_source=ports.resume_source,
+        )
 
     @asynccontextmanager
     async def with_poller(service: ScreeningService, claims):

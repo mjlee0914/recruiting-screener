@@ -6,6 +6,7 @@
 import asyncio
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from src.screening.application.documents import (
@@ -19,7 +20,11 @@ from src.screening.domain.repository.thread_owner_repository import (
     ThreadOwnerRepository,
     ThreadRecord,
 )
-from src.screening.domain.service.ports import WorkflowPort, WorkflowSnapshot
+from src.screening.domain.service.ports import (
+    ResumeSourcePort,
+    WorkflowPort,
+    WorkflowSnapshot,
+)
 from src.screening.domain.state import ScreeningContext
 from src.shared.core.exceptions import NotAwaitingApproval, ThreadNotFound
 
@@ -41,6 +46,7 @@ class ScreenCommand:
 class ScreeningService:
     workflow: WorkflowPort
     owners: ThreadOwnerRepository
+    resume_source: ResumeSourcePort | None = None  # 원본 파일 바로가기 주소용 (내용은 읽지 않음)
     _tasks: dict[str, asyncio.Task] = field(default_factory=dict)
     _failed: dict[str, str] = field(default_factory=dict)  # thread_id → 오류 코드 (원문 아님)
     inbox_poller: object | None = None  # Drive 접수함 감시 (켜져 있을 때만). 화면에 상태 표시용
@@ -82,7 +88,7 @@ class ScreeningService:
     async def get_dossier(self, user_id: str, thread_id: str) -> dict:
         record = await self._ensure_owner(thread_id, user_id)
         snapshot = await self.workflow.snapshot(thread_id)
-        dossier = build_dossier(thread_id, snapshot, self._failed.get(thread_id))
+        dossier = build_dossier(thread_id, snapshot, self._failed.get(thread_id), self._view_url)
         dossier["applied_at"] = record.created_at.replace(microsecond=0)  # 접수(심사 요청) 시각 — 서버가 기록
         return dossier
 
@@ -102,7 +108,11 @@ class ScreeningService:
         if not snapshot.awaiting_approval:  # 이미 승인했거나 아직 심사 중 → 이중 승인 방지
             raise NotAwaitingApproval()
         await self.workflow.resume_approval(thread_id, answer)
-        return build_dossier(thread_id, await self.workflow.snapshot(thread_id), None)
+        return build_dossier(thread_id, await self.workflow.snapshot(thread_id), None, self._view_url)
+
+    @property
+    def _view_url(self) -> Callable[[str], str | None] | None:
+        return self.resume_source.view_url if self.resume_source else None
 
     async def wait(self, thread_id: str) -> None:
         """테스트용: 백그라운드 심사가 끝날 때까지 기다린다."""
@@ -129,8 +139,16 @@ def _status(snapshot: WorkflowSnapshot, failed: str | None) -> str:
     return "running" if not values.get("final_decision") else "awaiting_approval"
 
 
-def build_dossier(thread_id: str, snapshot: WorkflowSnapshot, failed: str | None) -> dict:
-    """화면·API용 요약. 모든 숫자는 상태에서 계산한다 (LLM이 화면 문구를 만들지 않음)."""
+def build_dossier(
+    thread_id: str,
+    snapshot: WorkflowSnapshot,
+    failed: str | None,
+    view_url: Callable[[str], str | None] | None = None,
+) -> dict:
+    """화면·API용 요약. 모든 숫자는 상태에서 계산한다 (LLM이 화면 문구를 만들지 않음).
+
+    view_url: 파일 참조 → 원본 열람 주소. 서류 이름(documents)과 같은 순서로 document_links를 만든다.
+    """
     v = snapshot.values
     conflicts = v.get("conflict_reasons", [])
     peer = v.get("peer_critique") or {}
@@ -158,6 +176,7 @@ def build_dossier(thread_id: str, snapshot: WorkflowSnapshot, failed: str | None
         "hr_review": label_review(peer.get("hr") or v.get("hr_review"), refs, kinds),
         "documents": documents,
         "document_fact_counts": fact_counts(cited_facts, len(documents)),
+        "document_links": [view_url(r) if view_url else None for r in refs],
         "facts": cited_facts,
         "portfolio_fact_count": sum((f["doc"] or 0) >= 1 for f in cited_facts),
         "missing": facts.get("missing", []),

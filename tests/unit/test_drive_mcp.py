@@ -39,3 +39,13 @@ def test_decodes_structured_content():
 def test_rejects_non_pdf(payload):
     with pytest.raises(ResumeSourceError):
         decode_pdf(text_result(payload))
+
+
+def test_view_url_only_for_drive_file_ids():
+    from src.screening.infrastructure.mcp.drive_mcp import DriveMcpResumeSource
+
+    source = DriveMcpResumeSource(tokens=None)
+    file_id = "1AbC-def_GhIjKlMnOpQrStUvWxYz"
+    assert source.view_url(file_id) == f"https://drive.google.com/file/d/{file_id}/view"
+    for bad in ["", "resumes/C001.pdf", "javascript:alert(1)", "../../.env", "a b c d e f g h", "short"]:
+        assert source.view_url(bad) is None  # API로 들어온 임의 문자열은 링크로 만들지 않는다

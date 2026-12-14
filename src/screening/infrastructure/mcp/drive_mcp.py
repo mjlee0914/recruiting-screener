@@ -24,6 +24,7 @@ from src.shared.core.exceptions import ResumeSourceError
 from src.shared.infra.google_auth import GoogleTokenProvider
 
 DRIVE_MCP_URL = "https://drivemcp.googleapis.com/mcp/v1"
+DRIVE_FILE_ID = re.compile(r"[A-Za-z0-9_-]{10,}")
 TOOL = "download_file_content"
 MAX_BYTES = 10 * 1024 * 1024  # 10MB
 MAX_JSON_BYTES = 64 * 1024
@@ -59,6 +60,12 @@ class DriveMcpResumeSource:
     async def fetch(self, file_ref: str) -> ResumeFile:
         result = await call_drive_tool(self._tokens, self._url, self._timeout, TOOL, {"fileId": file_ref})
         return ResumeFile(file_ref=file_ref, content=decode_pdf(result))
+
+    def view_url(self, file_ref: str) -> str | None:
+        # Drive 파일 ID 모양일 때만 주소를 만든다 (API로 들어온 임의 문자열이 링크가 되지 않게)
+        if not DRIVE_FILE_ID.fullmatch(file_ref or ""):
+            return None
+        return f"https://drive.google.com/file/d/{file_ref}/view"
 
 
 def _parse_time(value: str | None) -> datetime | None:

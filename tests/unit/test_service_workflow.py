@@ -82,3 +82,29 @@ def test_langgraph_snapshot_is_translated():
     assert (awaiting.awaiting_approval, awaiting.running, awaiting.step_label) == (True, True, "승인 대기")
     assert (running.awaiting_approval, running.running, running.step_label) == (False, True, "서류 검증 중")
     assert (done.running, done.step_label, done.values) == (False, None, {})
+
+
+def test_dossier_document_links_follow_document_order():
+    class LinkSource:
+        async def fetch(self, file_ref):
+            raise AssertionError("링크를 만들 때 파일을 읽지 않는다")
+
+        def view_url(self, file_ref):
+            return None if file_ref == "no-link" else f"https://example.com/{file_ref}"
+
+    async def scenario():
+        values = {**AWAITING.values, "resume_files": ["r1", "no-link"], "document_kinds": ["이력서", "포트폴리오"]}
+        workflow = FakeWorkflow(WorkflowSnapshot(values=values, running=True, awaiting_approval=True))
+        service = ScreeningService(workflow=workflow, owners=InMemoryThreadOwnerRepository(),
+                                   resume_source=LinkSource())
+        thread_id = await service.screen("alice", CMD)
+        await service.wait(thread_id)
+        dossier = await service.get_dossier("alice", thread_id)
+        assert dossier["documents"] == ["이력서", "포트폴리오"]
+        assert dossier["document_links"] == ["https://example.com/r1", None]
+
+        bare = ScreeningService(workflow=workflow, owners=InMemoryThreadOwnerRepository())
+        bare_id = await bare.screen("alice", CMD)
+        assert (await bare.get_dossier("alice", bare_id))["document_links"] == [None, None]
+
+    asyncio.run(scenario())

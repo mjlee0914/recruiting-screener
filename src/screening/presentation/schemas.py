@@ -72,6 +72,7 @@ class DossierResponse(BaseModel):
     facts: list[dict]
     portfolio_fact_count: int = 0  # 이력서가 아닌 추가 서류에서 찾은 근거 수
     document_fact_counts: list[int] = []  # documents와 같은 순서의 서류별 근거 수
+    document_links: list[str | None] = []  # documents와 같은 순서의 원본 열람 주소 (Drive 미리보기). 없으면 None
     missing: list[str]
     injection_flag_count: int
     conflicts: list[ConflictOut]

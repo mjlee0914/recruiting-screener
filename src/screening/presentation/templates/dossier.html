@@ -7,6 +7,7 @@
     .profile .who { display: flex; align-items: center; gap: 20px; padding: 28px 30px 22px; }
     .avatar { width: 64px; height: 64px; border-radius: 16px; background: var(--sunken); border: 1px solid var(--line);
               display: grid; place-items: center; font-weight: 700; font-size: 18px; color: var(--sub); flex: none; }
+    .profile .open { margin-left: auto; align-self: flex-start; }
     .profile h1 { font-size: 28px; line-height: 1.25; margin: 0; letter-spacing: -.02em; }
     .profile .meta { margin: 6px 0 0; color: var(--muted); font-size: 16.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .profile .tabs { position: sticky; top: 0; background: var(--surface); border-radius: 0 0 12px 12px; padding-inline: 30px; }
@@ -41,6 +42,7 @@
         <span class="badge"><span class="st {{ d.status }}">{{ status_labels[d.status] }}{% if d.status == "running" and d.current_step %} · {{ d.current_step }}{% endif %}</span></span>
       </p>
     </div>
+    {% if d.document_links and d.document_links[0] %}<a class="btn secondary open" href="{{ d.document_links[0] }}" target="_blank" rel="noopener noreferrer">Google Drive에서 이력서 열기</a>{% endif %}
   </div>
   <nav class="tabs" aria-label="검토 카드 항목" id="doc-tabs">
     <a href="#summary" aria-current="true">검토 요약</a>
@@ -193,7 +195,7 @@
         <dt>처우</dt><dd>{{ salary_labels.get(d.salary_position, "확인 전") }}</dd>
         {% if d.salary_band_level %}<dt>연봉 밴드</dt><dd>{{ term(d.salary_band_level) }}</dd>{% endif %}
         <dt>입사 가능</dt><dd>{% if d.available_in_weeks is none %}미제시 — 처우 협의 단계에서 확인{% else %}{{ d.available_in_weeks }}주 후{% endif %}</dd>
-        <dt>제출 서류</dt><dd>{{ d.documents|join(" · ") if d.documents else "—" }}</dd>
+        <dt>제출 서류</dt><dd>{% for name in d.documents %}{% set url = d.document_links[loop.index0] if d.document_links|length > loop.index0 else none %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer" title="Google Drive에서 열기">{{ name }}</a>{% else %}{{ name }}{% endif %}{{ " · " if not loop.last }}{% else %}—{% endfor %}</dd>
         <dt>정보 출처</dt><dd>{{ "이력서에서 추출" if d.application_source == "resume" else "지원서" }}</dd>
       </dl>
     </section>

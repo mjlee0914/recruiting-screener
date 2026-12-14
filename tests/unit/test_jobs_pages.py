@@ -96,3 +96,25 @@ def test_evidence_location_hides_drive_file_id():
     assert evidence_location("1STXe8pD-SUeXbdxObiRu7_pQAbKJWoCN p.1, 경력") == "이력서 p.1, 경력"
     assert evidence_location("C012_portfolio.pdf p.2") == "C012_portfolio.pdf p.2"  # 파일 이름은 그대로
     assert evidence_location(None) == ""
+
+
+def test_resume_links_open_drive_in_new_tab(monkeypatch):
+    """원본 이력서는 Drive 미리보기 링크로 연다 (서버가 파일을 내려주지 않음). 링크가 없으면 버튼도 없다."""
+    from src.screening.infrastructure.mcp.fakes import FakeResumeSource
+
+    settings = Settings(database_url=None, llm_backend="fake", salary_backend="fake",
+                        resume_source="fake", card_publisher="fake", drive_inbox_folder_id=None)
+    with TestClient(create_app(settings)) as client:
+        thread_id = client.post("/v1/candidate/screen", json=BODY, headers=ALICE).json()["thread_id"]
+        wait_until_ready(client, thread_id)
+        assert client.get(f"/v1/candidate/{thread_id}/dossier", headers=ALICE).json()["document_links"] == [None]
+        assert "Google Drive에서 이력서 열기" not in client.get(f"/candidates/{thread_id}", headers=ALICE).text
+
+        url = "https://drive.google.com/file/d/FILE_ID_1234567890/view"
+        monkeypatch.setattr(FakeResumeSource, "view_url", lambda self, ref: url)
+        assert client.get(f"/v1/candidate/{thread_id}/dossier", headers=ALICE).json()["document_links"] == [url]
+        link = f'href="{url}" target="_blank" rel="noopener noreferrer"'
+        detail = client.get(f"/candidates/{thread_id}", headers=ALICE).text
+        assert link in detail and "Google Drive에서 이력서 열기" in detail
+        assert detail.count(link) == 2  # 상단 버튼 + 지원 정보의 '제출 서류'
+        assert link in client.get("/jobs/backend-engineer", headers=ALICE).text  # 목록에서도 바로 열기

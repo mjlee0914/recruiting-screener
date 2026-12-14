@@ -38,6 +38,9 @@ class FakeResumeSource:
             raise ResumeSourceError("file not found")
         return ResumeFile(file_ref=file_ref, content=path.read_bytes())
 
+    def view_url(self, file_ref: str) -> str | None:
+        return None  # 로컬 합성 파일은 브라우저로 열 주소가 없다 (서버가 파일을 내려주지 않음)
+
 
 # ── 연봉 밴드 MCP 대역: 직무 YAML의 가상 밴드로 비교 ──
 class FakeSalaryBand:

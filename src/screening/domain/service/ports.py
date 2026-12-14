@@ -24,6 +24,13 @@ class ResumeFile:
 class ResumeSourcePort(Protocol):
     async def fetch(self, file_ref: str) -> ResumeFile: ...
 
+    def view_url(self, file_ref: str) -> str | None:
+        """사람이 원본 파일을 열어 볼 주소. 없으면 None.
+
+        파일 내용은 우리 서버를 거치지 않고, 열람 권한은 저장소(Drive)가 확인한다.
+        """
+        ...
+
 
 # ── 지원서 정보 추출 (지원서 JSON 없이 이력서 PDF만 올라온 경우) ──
 @dataclass(frozen=True)
