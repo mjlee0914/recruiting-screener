@@ -242,7 +242,7 @@ Without agreement in round 1 it goes to round 2; if they still disagree, it does
 
 > The document reviewer extracts only facts with evidence; the two reviewers work separately, read each other's evidence and reconcile up to twice, and if they still disagree, they say so. **The final decision and publishing always belong to the founder.**
 
-Quotes for every scene and the limits this run exposed (literal rubric reading, no check on evidence quotes, …) are in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) (Korean).
+Quotes for every scene and the limits this run exposed (literal rubric reading, no check on evidence quotes (added since), …) are in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) (Korean).
 
 - At each ⏸ point the graph pauses with its state saved in a PostgreSQL checkpoint. If the server restarts, it resumes from the same point.
 - Routing is decided by state values, not by the LLM, so "at most 2 reconciliation rounds" is guaranteed in code.
@@ -290,6 +290,7 @@ Korea's AI Basic Act also treats AI used in hiring as high-impact AI and require
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Bias                | Name, gender, age, photo, school name, and reasons for leave are excluded from evaluation. Checked with **counterfactual resume pairs** that differ in only one attribute |
 | No explanation      | Every judgment carries the source text and its location in the resume. No evidence means "cannot verify"            |
+| Made-up evidence    | Code matches every AI quote against the document's visible text. Facts quoting text that isn't there, hidden text, or the wrong document are dropped and flagged `QUOTE_UNVERIFIED`; reviewer quotes are shown only if they come from an extracted fact |
 | Automatic rejection | None. Until a human approves, the decision is only an "AI recommendation"                                           |
 | Prompt injection    | Hidden text is detected and flagged, the raw text is passed only as data, and the document agent gets read-only tools |
 | File upload         | The server checks count, size and the PDF header (`%PDF-`). Files go to Drive under a random key, and a half-uploaded batch is never screened |

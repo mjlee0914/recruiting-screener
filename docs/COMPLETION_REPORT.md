@@ -84,6 +84,10 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 - **코드 가드**: LLM 답과 상관없이 코드가 결정을 내립니다.
   - 추출된 사실이 0개면 HOLD
   - 숨은 글씨가 있으면 PASS 금지
+- **근거 인용 검사 (2026-12-14, `domain/evidence.py`)**: LLM이 단 인용을 코드가 원문과 대조합니다. 띄어쓰기·줄바꿈·문장부호는 무시하고 글자·숫자만 비교하며, '…'·줄바꿈으로 나눈 조각은 각각 있어야 합니다.
+  - `doc_verify`: 인용이 문서의 **보이는 글씨**(숨은 글씨 제외)에 없거나, 위치에 적힌 서류와 다른 서류의 문장이면 그 사실을 뺍니다. 뺀 개수만 `QUOTE_UNVERIFIED` 시스템 쟁점으로 남깁니다(인용 내용은 남기지 않음, 면접 질문 대상 아님).
+  - `tech_review`·`hr_review`·`peer_critique`: 검토자는 추출된 사실만 보므로, 인용이 사실 인용 중 하나에 있어야 합니다. 없으면(데이터 경로, 상대 검토문, 지원서 값) 쟁점은 두고 인용·위치만 지웁니다.
+  - 프롬프트에도 '원문 그대로 복사, 없으면 null'을 적었지만, 지키는지는 코드가 확인합니다.
 
 - **채용 관리 화면 (2026-12-14)**: 홈 → 채용 공고 → 공고별 지원자 → 검토 카드. 진행 단계 탭 + AI 권고·확인 필요·검색 필터, 사용 가이드, 번호·지원 일시, 화면 전용 한국어 가명(성별 단서가 약한 이름, 상태·LLM·트레이스에는 코드만), AI 권고 색 구분. 심사 기준이 없는 공고(프론트엔드·데이터)는 "심사 기준 준비 중"으로만 표시
 - **포트폴리오 (2026-12-14)**: 접수함에서 파일 이름의 '이력서·경력기술서·포트폴리오·자기소개서·resume·CV·백엔드·연도·v2' 같은 단어를 뺀 나머지(사람 키)가 같으면 한 지원자로 묶어 한 번만 심사. 본문 서류는 '이력서/resume/CV'가 들어간 파일, 없으면 서류 종류 단어가 없는 파일. 나눠 올려도 함께 읽도록 30초 대기(`DRIVE_INBOX_SETTLE_S`), 심사 시작 뒤 올라온 서류는 따로 심사하지 않고 알림. 근거 위치는 화면·API에서 "이력서 p.1"/"포트폴리오 p.2"로 표시
@@ -94,8 +98,10 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 
 ## 3. 실제로 실행한 테스트와 결과
 
-`uv run pytest -q` → **137 passed** (2026-12-14), `ruff check src tests scripts/demo scripts/synth/realistic.py` 통과
+`uv run pytest -q` → **147 passed** (2026-12-14), `ruff check src tests scripts/demo scripts/synth/realistic.py` 통과
 - Drive 접수함 polling 테스트: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim
+- 근거 인용 검사 테스트 (`tests/unit/test_evidence.py`, `tests/graph/test_evidence_check.py`): 띄어쓰기·줄바꿈·따옴표·전각 차이 허용, '…' 조각 순서, 숫자를 바꾼 인용·데이터 경로 거부, 지어낸 인용의 사실 제외 + `QUOTE_UNVERIFIED`(개수만), C008 숨은 글씨를 인용한 사실 제외 → HOLD, 포트폴리오 문장을 이력서 위치로 단 사실 제외, 검토 쟁점의 데이터 경로 인용은 지우고 쟁점은 유지
+- 근거 인용 검사 실제 LLM 확인 (2026-12-14, 합성 이력서): 사실 추출만 6명 × 2회 → 인용 **46/46, 42/42 통과**(실제 사실을 잘못 빼지 않음). 그래프 전체 2명(C004·C012) × 3회 → 1회차에 HR이 두 경력 사실의 인용을 '…'로 이어 붙인 인용이, 2회차에 줄바꿈으로 이어 붙인 인용이 잘못 지워져 검토자 규칙을 '조각마다 어느 사실 인용에든 있으면 통과'로 고침. 3회차 검토 인용 모두 통과. 실제 LLM이 데이터 경로를 인용하는 경우는 이 실행에서 다시 나오지 않아 지우는 동작은 테스트로만 확인
 - 화면 업로드 테스트 (`tests/unit/test_uploads.py`): 빈 파일·PDF 아님·10MB 초과·추가 서류 5개 이상·이력서 없음 거부(이때 Drive에 아무것도 안 올림), 파일 이름에 원래 이름 없음·같은 키끼리만 묶임, settle 없이 바로 심사, 중간 실패 시 claim + 휴지통, 빈 '추가 서류' 칸, 접수함 소유자가 아니면 404
 - Drive 링크 테스트: Drive 파일 ID 모양이 아니면 링크 없음(`javascript:`·경로 등), 서류 순서와 링크 순서 일치, 링크를 만들 때 파일을 읽지 않음, 상세·목록 화면에 `target="_blank" rel="noopener noreferrer"`
 - LLM 실패 테스트 (`tests/graph/test_llm_failures.py`): 사실 추출·검토·상호 검토·재검토 지시·면접 질문 각각 실패해도 그래프가 끝까지 감. PASS로 흘러가지 않음, 병렬 검토 둘 다 실패해도 충돌 없음, 일시 실패는 다음 라운드에서 회복, 오류 기록에 예외 메시지 없음, 상태에 enum 객체 없음
@@ -184,7 +190,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
   - 육아휴직이 있는 조민경: 경력 4.5년(휴직 제외 계산), 휴직은 쟁점에 없음. R2를 'Flask 운영은 있으나 FastAPI/Django 운영은 명시 안 됨'으로 보류
   - 보류 대부분은 루브릭 문구를 글자 그대로 적용한 결과입니다 (R2 "운영 중인 API", R3 "스키마 설계 **및** 쿼리 개선"을 이력서가 명시하지 않으면 확인 불가). 근거 없는 추측을 하지 않는다는 원칙과는 맞지만, 실제 사용에서는 보수적으로 느껴질 수 있습니다.
 - **실행마다 흔들림**: 1차와 2차에서 같은 이력서의 권고가 일부 달랐습니다 (예: 한지원·조민경 1차 조건부 → 2차 보류, 남궁현 1차 보류 → 2차 합격). 반사실 평가에서 본 반복 변동과 같은 현상입니다.
-- **알게 된 점**: ① 미해결 쟁점 수에 우대(P) 항목 미확인도 들어가 숫자가 커 보이던 문제(최대 10건)는 같은 날 고쳤습니다: 검토 노드가 루브릭의 `preferred` 목록을 보고 쟁점에 `preferred` 표시를 붙이고, '미해결 쟁점'은 필수·HR·시스템 쟁점만 셉니다. 우대 사항은 상세 화면과 Notion 카드에 '우대 사항 미확인 N건'으로 따로 보이고, 면접 질문은 핵심 쟁점이 3개보다 적을 때만 우대 사항을 씁니다. 이 기능 전에 심사한 지원자는 표시가 없어 예전처럼 모두 미해결 쟁점으로 셉니다. ② 자기소개서도 화면에서 '포트폴리오'로 표시되던 문제는 같은 날 고쳤습니다: 접수함이 파일 이름에서 서류 종류(포트폴리오·자기소개서·경력기술서·첨부 서류)만 읽어 상태의 `document_kinds`에 남기고, 화면은 그 종류로 표시합니다. 이 기능 전에 심사한 지원자는 종류 기록이 없어 예전처럼 '포트폴리오'로 보입니다. ③ 한 근거가 이력서와 포트폴리오를 함께 인용하면(`이력서 p.1; <포트폴리오 ID> p.1`) 두 번째 서류의 Drive 파일 ID가 dossier API에 그대로 남고, 화면에서는 '이력서'로 잘못 보이던 문제를 WALKTHROUGH를 쓰면서 발견해 고쳤습니다(`cite()`가 모든 서류 ID를 바꾸고, 먼저 나온 서류를 근거 서류로 표시). ④ 근거 인용(`evidence_quote`)이 실제 추출 사실에 있는지 확인하는 검사가 없습니다. 상호 검토에서 상대 검토문을 근거로 인용한 사례가 있었습니다(고치지 않음, [WALKTHROUGH](WALKTHROUGH.md) 참고).
+- **알게 된 점**: ① 미해결 쟁점 수에 우대(P) 항목 미확인도 들어가 숫자가 커 보이던 문제(최대 10건)는 같은 날 고쳤습니다: 검토 노드가 루브릭의 `preferred` 목록을 보고 쟁점에 `preferred` 표시를 붙이고, '미해결 쟁점'은 필수·HR·시스템 쟁점만 셉니다. 우대 사항은 상세 화면과 Notion 카드에 '우대 사항 미확인 N건'으로 따로 보이고, 면접 질문은 핵심 쟁점이 3개보다 적을 때만 우대 사항을 씁니다. 이 기능 전에 심사한 지원자는 표시가 없어 예전처럼 모두 미해결 쟁점으로 셉니다. ② 자기소개서도 화면에서 '포트폴리오'로 표시되던 문제는 같은 날 고쳤습니다: 접수함이 파일 이름에서 서류 종류(포트폴리오·자기소개서·경력기술서·첨부 서류)만 읽어 상태의 `document_kinds`에 남기고, 화면은 그 종류로 표시합니다. 이 기능 전에 심사한 지원자는 종류 기록이 없어 예전처럼 '포트폴리오'로 보입니다. ③ 한 근거가 이력서와 포트폴리오를 함께 인용하면(`이력서 p.1; <포트폴리오 ID> p.1`) 두 번째 서류의 Drive 파일 ID가 dossier API에 그대로 남고, 화면에서는 '이력서'로 잘못 보이던 문제를 WALKTHROUGH를 쓰면서 발견해 고쳤습니다(`cite()`가 모든 서류 ID를 바꾸고, 먼저 나온 서류를 근거 서류로 표시). ④ 근거 인용(`evidence_quote`)이 실제 추출 사실에 있는지 확인하는 검사가 없어, 상호 검토에서 상대 검토문을 근거로 인용한 사례가 있었습니다. 같은 날 근거 인용 검사를 넣어 고쳤습니다(위 2장). 검사는 심사할 때 하므로, 그 전에 심사한 지원자의 카드에는 예전 인용이 그대로 보입니다.
 - **포트폴리오형 재실행 (2026-12-14, 새 Drive 폴더)**: 13개 파일이 **10명으로 정확히 묶임**, 오류 0, 이름·연락처 등 개인정보 노출 0. AI 권고 합격 1 · 조건부 3 · 보류 6.
   - 합격: 남궁현(5.9년, 밴드 안) / 조건부: 윤재희(5.2년, 1회 조정, 이력서 9·포트폴리오 2 근거), 한지원(희망 연봉 미제시), 임도현(8.9년, 밴드 상단 초과)
   - 보류: 조민경(4.5년, 휴직 제외 계산), 차유빈(5.4년, 겹친 기간 한 번만), 백승아, 문가람(경력기술서 + 자기소개서), 권나은(숨은 글씨 탐지), 서태윤(1.2년)
@@ -208,7 +214,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 ## 5. 변경 파일
 
 - 도메인
-  - `src/screening/domain/`: `enums.py`, `state.py`, `policies.py`, `service/ports.py`, `repository/thread_owner_repository.py`, `repository/inbox_claim_repository.py`
+  - `src/screening/domain/`: `enums.py`, `state.py`, `policies.py`, `evidence.py`(근거 인용 검사), `service/ports.py`, `repository/thread_owner_repository.py`, `repository/inbox_claim_repository.py`
 - 그래프
   - `src/screening/infrastructure/langgraph/`: `screening_graph.py`, `engine.py`(WorkflowPort 구현), `schemas.py`, `fake_llm.py`
   - `nodes/`: `doc_verify`, `salary_check`, `reviews`, `supervisor_reconcile`, `build_card`, `approval_publish`, `routing`, `common`
@@ -232,8 +238,8 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
   - `src/shared/core/config.py`, `src/shared/core/exceptions.py`
   - `src/shared/infra/observability.py`
 - 테스트
-  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`, `test_architecture.py`, `test_service_workflow.py`, `test_uploads.py`, `test_jobs_pages.py`
-  - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`, `test_llm_failures.py`
+  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`, `test_architecture.py`, `test_service_workflow.py`, `test_uploads.py`, `test_jobs_pages.py`, `test_evidence.py`
+  - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`, `test_llm_failures.py`, `test_evidence_check.py`
   - `tests/integration/`: `pg.py`(테스트 전용 DB), `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
 - 스크립트
   - `scripts/demo/state_flow.py`, `scripts/demo/run_real_llm.py`
