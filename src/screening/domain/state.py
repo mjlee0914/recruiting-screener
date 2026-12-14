@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Annotated, TypedDict
+from typing import Annotated, NotRequired, TypedDict
 
 from src.screening.domain.enums import ConflictSource, FinalDecision
 
@@ -18,6 +18,7 @@ class ConflictReason(TypedDict):
 
     # 상태 칸
     resolved: bool # 해결여부. 미합의로 끝났을 때 미해결 쟁점을 고를 때 씀
+    preferred: NotRequired[bool] # 루브릭의 우대 사항 쟁점인지. 없으면 False (이 칸이 생기기 전 스레드)
 
 
 def merge_conflicts_dedup(

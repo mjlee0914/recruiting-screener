@@ -47,6 +47,7 @@ class ConflictOut(BaseModel):
     evidence_quote: str | None = None
     location: str | None = None
     resolved: bool
+    preferred: bool = False  # 우대 사항 쟁점 (미해결 쟁점 수에 넣지 않음)
 
 
 class DossierResponse(BaseModel):
@@ -74,7 +75,8 @@ class DossierResponse(BaseModel):
     missing: list[str]
     injection_flag_count: int
     conflicts: list[ConflictOut]
-    open_issues: list[ConflictOut]
+    open_issues: list[ConflictOut]  # 핵심 쟁점만 (필수·HR·시스템)
+    open_preferred: list[ConflictOut] = []  # 확인되지 않은 우대 사항
     interview_questions: list[dict]
     notion_url: str | None
     errors: list[dict]

@@ -15,7 +15,7 @@ from src.screening.application.documents import (
     label_citations,
     label_review,
 )
-from src.screening.domain.policies import open_issues
+from src.screening.domain.policies import open_issues, open_preferred
 from src.screening.domain.repository.thread_owner_repository import (
     ThreadOwnerRepository,
     ThreadRecord,
@@ -183,6 +183,7 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
         "injection_flag_count": len(facts.get("injection_flags", [])),
         "conflicts": label_citations(conflicts, refs, kinds),
         "open_issues": label_citations(open_issues(v), refs, kinds) if conflicts else [],
+        "open_preferred": label_citations(open_preferred(v), refs, kinds) if conflicts else [],
         "interview_questions": v.get("interview_questions", []),
         "notion_url": v.get("notion_url"),
         "errors": v.get("errors", []),

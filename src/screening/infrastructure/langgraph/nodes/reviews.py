@@ -36,11 +36,17 @@ def _payload(role: ReviewerRole, state: CandidateScreeningState, role_spec: dict
     }
 
 
-def _to_conflicts(attempt: int, source: ConflictSource, result: ReviewOut) -> list:
+def _to_conflicts(attempt: int, source: ConflictSource, result: ReviewOut, preferred: set[str]) -> list:
     return [
-        conflict(attempt, source, i.issue_code, i.summary, i.evidence_quote, i.location, i.resolved)
+        conflict(attempt, source, i.issue_code, i.summary, i.evidence_quote, i.location, i.resolved,
+                 preferred=i.issue_code in preferred)
         for i in result.issues
     ]
+
+
+def preferred_codes(role_spec: dict) -> set[str]:
+    """루브릭의 우대 사항 ID. 'P로 시작하면 우대' 같은 규칙을 코드에 두지 않고 루브릭 데이터를 따른다."""
+    return {p["id"] for p in role_spec.get("requirements", {}).get("preferred", [])}
 
 
 def allowed_codes(role: ReviewerRole, role_spec: dict) -> set[str]:
@@ -85,6 +91,7 @@ def _failure_conflict(attempt: int, role: ReviewerRole, stage: str) -> list:
 def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
     source = ConflictSource.TECH if role == "tech" else ConflictSource.HR
     allowed = allowed_codes(role, role_spec)
+    preferred = preferred_codes(role_spec)
 
     async def reviewer(state: CandidateScreeningState) -> dict:
         attempt = state.get("reconciliation_attempts", 0)
@@ -99,7 +106,7 @@ def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
         result = _in_scope(raw, scoped_codes(allowed, state))
         return {
             f"{role}_review": result.model_dump(mode="json"),
-            "conflict_reasons": _to_conflicts(attempt, source, result),
+            "conflict_reasons": _to_conflicts(attempt, source, result, preferred),
         }
 
     reviewer.__name__ = f"{role}_review"
@@ -108,6 +115,7 @@ def make_reviewer(role: ReviewerRole, llm: ScreeningLLMPort, role_spec: dict):
 
 def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
     tech_allowed, hr_allowed = allowed_codes("tech", role_spec), allowed_codes("hr", role_spec)
+    preferred = preferred_codes(role_spec)
 
     async def peer_critique(state: CandidateScreeningState) -> dict:
         tech = ReviewOut.model_validate(state["tech_review"])
@@ -132,8 +140,8 @@ def make_peer_critique(llm: ScreeningLLMPort, role_spec: dict):
                 "hr": hr_after.model_dump(mode="json"),
             },
             # 같은 키(attempt, source, code)면 dedup reducer가 제자리에서 덮어씀 → 해결 표시 반영
-            "conflict_reasons": _to_conflicts(attempt, ConflictSource.TECH, tech_after)
-            + _to_conflicts(attempt, ConflictSource.HR, hr_after),
+            "conflict_reasons": _to_conflicts(attempt, ConflictSource.TECH, tech_after, preferred)
+            + _to_conflicts(attempt, ConflictSource.HR, hr_after, preferred),
         }
         if errors:
             update["errors"] = errors

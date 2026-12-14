@@ -86,7 +86,7 @@
     {% endfor %}
 
     <section class="box flush card" id="issues">
-      <div class="boxhead"><h2>쟁점<span class="count">{{ d.conflicts|length }}</span> <span class="muted" style="font-weight:400">미해결 {{ d.open_issues|length }}건</span></h2></div>
+      <div class="boxhead"><h2>쟁점<span class="count">{{ d.conflicts|length }}</span> <span class="muted" style="font-weight:400">미해결 {{ d.open_issues|length }}건{% if d.open_preferred %} · 우대 사항 미확인 {{ d.open_preferred|length }}건{% endif %}</span></h2></div>
       {% if d.conflicts %}
       <table>
         <thead><tr><th>라운드</th><th>제기</th><th>항목</th><th>내용</th><th>상태</th></tr></thead>
@@ -97,7 +97,7 @@
             <td class="nw">{{ source_labels.get(c.source, c.source) }}</td>
             <td class="nw">{{ term(c.issue_code) }}</td>
             <td>{{ c.summary }}</td>
-            <td class="nw">{% if c.resolved %}<span class="muted">해결</span>{% else %}<span class="bad">미해결</span>{% endif %}</td>
+            <td class="nw">{% if c.resolved %}<span class="muted">해결</span>{% elif c.preferred %}<span class="muted">우대 미확인</span>{% else %}<span class="bad">미해결</span>{% endif %}</td>
           </tr>
         {% endfor %}
         </tbody>
@@ -181,6 +181,7 @@
         <dt>검토 합의</dt><dd>{% if d.is_consensus is none %}진행 중{% elif d.is_consensus %}합의{% else %}미합의{% endif %}</dd>
         <dt>합의 조정</dt><dd>{{ d.reconciliation_attempts }}회</dd>
         <dt>미해결 쟁점</dt><dd>{{ d.open_issues|length }}건</dd>
+        {% if d.open_preferred %}<dt>우대 미확인</dt><dd>{{ d.open_preferred|length }}건</dd>{% endif %}
         <dt>근거 사실</dt><dd>{{ d.facts|length }}건</dd>
       </dl>
     </section>

@@ -70,6 +70,18 @@ def test_card_has_no_pii_fields_and_three_questions():
     assert card_properties("k", CARD)["사람 결정"] == {"select": {"name": "CONDITIONAL"}}
 
 
+def test_preferred_items_are_listed_apart_from_open_issues():
+    card = {**CARD, "preferred_unconfirmed": [{"issue_code": "P2", "summary": "Docker 경험 미확인"}]}
+    props, texts = card_properties("k", card), [
+        b[b["type"]]["rich_text"][0]["text"]["content"] for b in card_blocks(card)
+    ]
+
+    assert props["미해결 쟁점"]["number"] == 1  # 우대 사항은 세지 않는다
+    assert "미해결 쟁점 1건" in texts
+    assert "확인되지 않은 우대 사항 1건" in texts
+    assert "[P2] Docker 경험 미확인" in texts
+
+
 async def test_notion_error_body_is_not_treated_as_not_found():
     """404 오류 본문을 '페이지 없음'으로 읽으면 중복 생성된다 → 반드시 예외."""
     import pytest

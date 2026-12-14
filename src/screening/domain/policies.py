@@ -46,7 +46,7 @@ def publish_idempotency_key(thread_id: str, candidate_ref: str) -> str:
     return hashlib.sha256(f"{thread_id}:{candidate_ref}".encode()).hexdigest()[:32]
 
 
-def open_issues(state: dict) -> list[dict]:
+def _unresolved(state: dict) -> list[dict]:
     """아직 해결되지 않은 쟁점. 같은 (source, issue_code)가 여러 라운드에 있으면 마지막 라운드 것만."""
     latest: dict[tuple[str, str], dict] = {}
     for c in sorted(state.get("conflict_reasons", []), key=lambda c: c["attempt"]):
@@ -56,6 +56,20 @@ def open_issues(state: dict) -> list[dict]:
         for c in latest.values()
         if not c["resolved"] and c["issue_code"] != IssueCode.VERDICT_MISMATCH
     ]
+
+
+def open_issues(state: dict) -> list[dict]:
+    """미해결 핵심 쟁점: 필수 요건·HR 확인 항목·시스템 쟁점.
+
+    우대 사항은 '없어도 지원 가능'한 항목이라 여기서 뺀다. 섞어 세면 우대 5개가 모두
+    미확인일 때 쟁점 수가 부풀려져, 정말 확인해야 할 필수 쟁점이 묻힌다.
+    """
+    return [c for c in _unresolved(state) if not c.get("preferred")]
+
+
+def open_preferred(state: dict) -> list[dict]:
+    """확인되지 않은 우대 사항 (쟁점 수에는 넣지 않고 따로 보여 준다)."""
+    return [c for c in _unresolved(state) if c.get("preferred")]
 
 
 # ── 이력서 기간 → 총 경력 연수 (지원서 없이 PDF만 올라온 경우, D14 보완 2) ──

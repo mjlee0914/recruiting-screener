@@ -11,7 +11,11 @@ from src.screening.domain.enums import FinalDecision
 from src.screening.domain.policies import publish_idempotency_key
 from src.screening.domain.service.ports import CardPublisherPort
 from src.screening.domain.state import CandidateScreeningState
-from src.screening.infrastructure.langgraph.nodes.common import add_error, open_issues
+from src.screening.infrastructure.langgraph.nodes.common import (
+    add_error,
+    open_issues,
+    open_preferred,
+)
 from src.shared.core.exceptions import CardPublishError
 
 NODE = "publish_notion"
@@ -59,6 +63,10 @@ def build_card_document(state: CandidateScreeningState) -> dict:
         "open_issues": [
             {"issue_code": c["issue_code"], "source": c["source"], "summary": c["summary"]}
             for c in open_issues(state)
+        ],
+        # 우대 사항은 쟁점 수에 넣지 않고 따로 적는다
+        "preferred_unconfirmed": [
+            {"issue_code": c["issue_code"], "summary": c["summary"]} for c in open_preferred(state)
         ],
         "interview_questions": state["interview_questions"],
     }

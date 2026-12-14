@@ -56,6 +56,10 @@ def card_blocks(card: dict) -> list[dict]:
         _block("heading_2", f"미해결 쟁점 {len(card['open_issues'])}건"),
     ]
     blocks += [_block("bulleted_list_item", f"[{i['issue_code']}] {i['summary']}") for i in card["open_issues"]]
+    preferred = card.get("preferred_unconfirmed") or []
+    if preferred:  # 쟁점 수와 따로: 우대 사항은 없어도 지원 가능한 항목
+        blocks.append(_block("heading_3", f"확인되지 않은 우대 사항 {len(preferred)}건"))
+        blocks += [_block("bulleted_list_item", f"[{i['issue_code']}] {i['summary']}") for i in preferred]
     blocks.append(_block("heading_2", "면접 질문"))
     blocks += [
         _block("numbered_list_item", f"{q['question']} (확인할 쟁점: {q['targets_issue']})")

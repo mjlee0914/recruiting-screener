@@ -2,7 +2,7 @@
 import logging
 
 from src.screening.domain.enums import ConflictSource
-from src.screening.domain.policies import open_issues  # noqa: F401 (노드들이 여기서 import)
+from src.screening.domain.policies import open_issues, open_preferred  # noqa: F401 (노드들이 여기서 import)
 from src.screening.domain.state import CandidateScreeningState, ConflictReason
 
 logger = logging.getLogger(__name__)
@@ -16,6 +16,7 @@ def conflict(
     evidence_quote: str | None = None,
     location: str | None = None,
     resolved: bool = False,
+    preferred: bool = False,
 ) -> ConflictReason:
     # 상태(=체크포인트)에는 enum 객체가 아니라 순수 문자열만 넣는다 (msgpack 미등록 타입 경고 방지)
     return {
@@ -26,6 +27,7 @@ def conflict(
         "evidence_quote": evidence_quote,
         "location": location,
         "resolved": resolved,
+        "preferred": preferred,
     }
 
 

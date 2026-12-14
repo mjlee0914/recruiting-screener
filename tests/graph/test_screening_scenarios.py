@@ -10,6 +10,7 @@ import yaml
 from langgraph.checkpoint.memory import InMemorySaver
 
 from src.screening.domain.enums import FinalDecision, IssueCode, SalaryPosition
+from src.screening.domain.policies import open_issues, open_preferred
 from src.screening.domain.state import ScreeningContext
 from src.screening.infrastructure.langgraph.fake_llm import ScriptedLLM, review
 from src.screening.infrastructure.langgraph.screening_graph import build_screening_graph
@@ -96,6 +97,17 @@ async def test_conflict_then_consensus():
     mismatch = [c for c in final["conflict_reasons"] if c["issue_code"] == IssueCode.VERDICT_MISMATCH]
     assert len(mismatch) == 1 and mismatch[0]["resolved"] is True  # 0라운드 의견 차이 → 해결됨
     assert llm.calls["supervisor_feedback"] == 1
+
+
+# ── 우대 사항 미확인은 미해결 쟁점 수에 넣지 않는다 ──
+async def test_preferred_items_do_not_inflate_open_issues():
+    llm = ScriptedLLM(tech=[review("PASS", "R3", "P1", "P2", "P3")], hr=[review("PASS")])
+    final, _, _ = await run(llm, start_state("C001", 4.9), 5400)
+
+    flags = {c["issue_code"]: c["preferred"] for c in final["conflict_reasons"] if c["source"] == "tech"}
+    assert flags == {"R3": False, "P1": True, "P2": True, "P3": True}  # 루브릭의 preferred 목록 기준
+    assert [c["issue_code"] for c in open_issues(final)] == ["R3"]
+    assert [c["issue_code"] for c in open_preferred(final)] == ["P1", "P2", "P3"]
 
 
 # ── 2회 후 미합의 (C005) ──

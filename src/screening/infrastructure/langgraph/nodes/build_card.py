@@ -7,7 +7,11 @@
 """
 from src.screening.domain.enums import FinalDecision
 from src.screening.domain.state import CandidateScreeningState
-from src.screening.infrastructure.langgraph.nodes.common import llm_error, open_issues
+from src.screening.infrastructure.langgraph.nodes.common import (
+    llm_error,
+    open_issues,
+    open_preferred,
+)
 from src.screening.infrastructure.langgraph.schemas import ScreeningLLMPort
 
 
@@ -43,9 +47,12 @@ NON_QUESTION_CODES = {"INJECTION_SUSPECTED", "SALARY_UNKNOWN", "REVIEW_INCOMPLET
 
 def make_build_card(llm: ScreeningLLMPort):
     async def build_card(state: CandidateScreeningState) -> dict:
+        # 면접 질문은 핵심 쟁점부터. 질문 3개를 채울 만큼 없을 때만 우대 사항을 덧붙인다
+        core = open_issues(state)
+        extra = open_preferred(state) if len(core) < 3 else []
         issues = [
             {"issue_code": c["issue_code"], "summary": c["summary"], "source": c["source"]}
-            for c in open_issues(state)
+            for c in core + extra
         ]
         update: dict = {"final_decision": decide(state).value}
         try:
