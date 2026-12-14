@@ -9,9 +9,9 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
 <p align="center">
-  <img src="docs/demo.gif" alt="시연: 홈 → 공고별 지원자 목록 → 직접 심사 시작(서류 첨부) → Drive 접수함 → 검토 카드와 Drive 원본 링크" width="900" />
+  <img src="docs/demo.gif" alt="시연: 홈 → 공고별 지원자 목록 → 직접 심사 시작에서 서류 첨부·제출 → Drive 접수함 → 자동 심사된 검토 카드와 Drive 원본 링크" width="900" />
   <br />
-  <sub>실제 Drive 폴더에 올린 가상 이력서와 화면에서 첨부한 지원자를 실제 LLM으로 심사한 화면. 이름은 화면 전용 가명이다.</sub>
+  <sub>화면에서 가상 이력서·포트폴리오를 첨부해 제출하면 Drive 접수함에 올라가고, 실제 LLM이 약 40초 만에 심사해 근거 인용 검사를 거친 검토 카드가 나온다. 이름은 화면 전용 가명이다.</sub>
 </p>
 
 <div align="center">

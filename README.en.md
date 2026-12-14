@@ -9,9 +9,9 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → start screening by attaching files → Drive inbox → review card with Drive links" width="900" />
+  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → attach and submit files → Drive inbox → automatically screened review card with Drive links" width="900" />
   <br />
-  <sub>Fictional resumes in a real Drive folder plus applicants attached on the page, screened with a real LLM. Names are display-only pseudonyms.</sub>
+  <sub>A fictional resume and portfolio attached and submitted on the page go to the Drive inbox, and a real LLM screens them in about 40 seconds into a review card whose quotes passed the evidence check. Names are display-only pseudonyms.</sub>
 </p>
 
 <div align="center">
