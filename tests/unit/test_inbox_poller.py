@@ -226,6 +226,24 @@ def test_portfolio_is_screened_with_resume_not_separately():
     run(t)
 
 
+def test_cover_letter_is_labeled_as_its_own_kind():
+    """자기소개서는 '포트폴리오'가 아니라 '자기소개서'로 표시하고, 상태에는 종류 낱말만 남긴다 (파일 이름 X)."""
+    async def t(service, inbox, claims, poller):
+        inbox.add_pdf("resumes/C012.pdf", "문가람_경력기술서.pdf")
+        inbox.add_pdf("resumes/C012_portfolio.pdf", "문가람_자기소개서.pdf")
+        inbox.add_form("form-12", "문가람_경력기술서.json", C012_FORM)
+        started = await poller.poll_once()
+        assert len(started) == 1
+        assert poller.status.entries[0].documents == ("이력서", "자기소개서")
+        await service.wait(started[0])
+        d = await service.get_dossier("alice", started[0])
+        assert d["documents"] == ["이력서", "자기소개서"] and len(d["document_fact_counts"]) == 2
+        values = (await service.graph.aget_state({"configurable": {"thread_id": started[0]}})).values
+        assert values["document_kinds"] == ["이력서", "자기소개서"]
+        assert "문가람" not in str(values)
+    run(t)
+
+
 def test_waits_for_settle_time_then_late_portfolio_is_only_reported():
     async def t(service, inbox, claims, poller):
         poller.settle_s = 3600

@@ -60,6 +60,7 @@ class CandidateScreeningState(TypedDict):
     # 입력 (API: POST /v1/candidate/screen) ──
     candidate_ref: str  # Drive 파일 참조(ID). 원문이 아니라 위치만 저장
     resume_files: list[str]  # 읽을 파일 참조 목록 (이력서 + 포트폴리오 등, C012)
+    document_kinds: list[str]  # resume_files와 같은 순서의 서류 종류 ('이력서', '포트폴리오', '자기소개서'...). 파일 이름은 넣지 않음
     candidate_alias: str  # 화면·트레이스용 가명 (예: C-007). 실명 대신 사용
     target_role: str  # 지원 직무 (예: backend-engineer). 루브릭·프롬프트 선택 기준
     years_of_exp: float | None  # 총 경력 연수. 지원서 값, 지원서가 없으면 이력서 기간으로 계산한 값 (계산 불가면 None)

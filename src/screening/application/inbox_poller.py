@@ -25,7 +25,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from src.screening.application.documents import document_labels
+from src.screening.application.documents import RESUME, document_kind, document_labels
 from src.screening.application.service import ScreenCommand, ScreeningService
 from src.screening.domain.repository.inbox_claim_repository import InboxClaimRepository
 from src.screening.domain.service.ports import (
@@ -89,6 +89,11 @@ def _main_rank(pdf: InboxFile) -> tuple:
     return kind, len(pdf.title), pdf.title
 
 
+def kinds_of(docs: list[InboxFile]) -> list[str]:
+    """묶음의 서류 종류: 첫 파일은 이력서, 나머지는 파일 이름의 종류 낱말 (포트폴리오·자기소개서·경력기술서·첨부 서류)."""
+    return [RESUME] + [document_kind(d.title) for d in docs[1:]]
+
+
 def group_documents(pdfs: list[InboxFile]) -> dict[str, list[InboxFile]]:
     """이력서 file_id → [이력서, 추가 서류...]. 서류 종류 낱말(이력서·포트폴리오·자기소개서·resume·CV 등),
     직무·버전 낱말을 빼고 같은 지원자 열쇠가 남는 파일끼리 묶는다.
@@ -108,7 +113,7 @@ def group_documents(pdfs: list[InboxFile]) -> dict[str, list[InboxFile]]:
 class InboxEntry:
     """접수함의 지원자 한 명(이력서 + 추가 서류 묶음). 파일 이름은 담지 않는다 (실제 이름이 들어 있을 수 있음)."""
     state: str  # started | processing | settling | waiting_form | invalid_form | retrying | extract_failed
-    documents: tuple[str, ...]  # ("이력서", "포트폴리오")
+    documents: tuple[str, ...]  # ("이력서", "포트폴리오", "자기소개서")
     has_form: bool  # 같은 이름의 지원서 JSON이 있는가
     uploaded_at: datetime  # 묶음에서 가장 먼저 올라온 시각 (Drive 값이 없으면 처음 본 시각)
     thread_id: str | None = None
@@ -168,7 +173,7 @@ class DriveInboxPoller:
                        docs: list[InboxFile] = docs, form_file: InboxFile | None = form_file) -> None:
                 entries.append(InboxEntry(
                     state=state,
-                    documents=tuple(document_labels([d.file_id for d in docs])),
+                    documents=tuple(document_labels([d.file_id for d in docs], kinds_of(docs))),
                     has_form=form_file is not None,
                     uploaded_at=min(d.created_at or self._first_seen_at[d.file_id] for d in docs),
                     thread_id=thread_id,
@@ -212,7 +217,7 @@ class DriveInboxPoller:
                 failed_out = self._failures.get(pdf.file_id, 0) >= MAX_EXTRACT_FAILURES
                 record("extract_failed" if failed_out else "retrying")
                 continue
-            cmd = replace(cmd, resume_files=[pdf.file_id] + [a.file_id for a in attachments])
+            cmd = replace(cmd, resume_files=[d.file_id for d in docs], document_kinds=kinds_of(docs))
             thread_id = await self.service.screen(self.owner_id, cmd)
             await self.claims.attach_thread(pdf.file_id, thread_id)
             for extra in attachments:  # 추가 서류도 이 심사에 쓰였으니 따로 심사하지 않게

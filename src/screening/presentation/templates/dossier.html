@@ -63,7 +63,7 @@
         {% else %}{{ d.reconciliation_attempts }}회 조정 후에도 합의하지 못했습니다. 아래 미해결 쟁점을 면접에서 확인하세요.{% endif %}
       </p>
       <p class="muted" style="margin:6px 0 0">{% if d.application_source == "resume" %}지원서 없이 접수되어 경력은 이력서 근무 기간으로 계산했고(휴직 제외), 지원서와의 경력 비교({{ term("H2") }})는 하지 않았습니다.{% else %}지원서에 적힌 경력·입사 가능 시점을 기준으로 검토했습니다.{% endif %}</p>
-      {% if d.documents|length > 1 %}<p class="muted" style="margin:6px 0 0">제출 서류 {{ d.documents|join(" · ") }} — 포트폴리오에서 찾은 근거 {{ d.portfolio_fact_count }}건</p>{% endif %}
+      {% if d.documents|length > 1 %}<p class="muted" style="margin:6px 0 0">서류별 근거 —{% for name in d.documents %} {{ name }} {{ d.document_fact_counts[loop.index0] if d.document_fact_counts else 0 }}건{{ " ·" if not loop.last }}{% endfor %}</p>{% endif %}
       {% if d.injection_flag_count %}<p class="note bad">이력서에 숨은 글씨 {{ d.injection_flag_count }}곳이 있어 검토 입력에서 뺐습니다.</p>{% endif %}
       {% if d.missing %}<p class="note warn">문서에서 확인할 수 없는 항목: {% for m in d.missing %}{{ term(m) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
       {% if d.failed_reason %}<p class="note bad">심사가 중단되었습니다 ({{ d.failed_reason }}).</p>{% endif %}
@@ -120,7 +120,7 @@
       <h2>추출된 사실<span class="count">{{ d.facts|length }}</span></h2>
       {% for f in d.facts %}
         <div class="item">
-          <div class="t">{{ f.claim }}{% if f.doc %} <span class="badge">{{ d.documents[f.doc] }}</span>{% endif %}</div>
+          <div class="t">{{ f.claim }}{% if d.documents|length > 1 and f.doc is not none %} <span class="badge doc{{ " extra" if f.doc }}">{{ d.documents[f.doc] }}</span>{% endif %}</div>
           <div class="s">위치 · {{ f.location|loc }}</div>
           <blockquote>“{{ f.evidence_quote }}”</blockquote>
         </div>

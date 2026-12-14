@@ -70,6 +70,9 @@
     .HOLD { color: #d1301a; border-color: #f2b8ae; background: #fff1ee; }
     .REJECT { color: #fff; border-color: #a3200f; background: #a3200f; }
     .UNRESOLVED { color: #6b45c9; border-color: #cdbdf0; background: #f4f0fd; }
+    /* 서류 표시: 이력서는 테두리만, 추가 서류(포트폴리오·자기소개서 등)는 회색 채움 — AI 권고 색과 겹치지 않게 무채색 */
+    .badge.doc { font-size: 12px; font-weight: 500; padding: 0 8px; }
+    .badge.doc.extra { background: #eef0f3; border-color: #d5d9df; color: var(--ink, #1f2328); }
     .st { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
     .st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
     .st.running::before { background: var(--info); } .st.awaiting_approval::before { background: #e09400; }

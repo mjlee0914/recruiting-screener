@@ -1,7 +1,9 @@
 """근거 위치의 파일 참조 → '이력서'·'포트폴리오' 표시."""
 from src.screening.application.documents import (
     cite,
+    document_kind,
     document_labels,
+    fact_counts,
     label_citations,
     label_review,
 )
@@ -15,6 +17,33 @@ def test_labels():
     assert document_labels(["a", "b"]) == ["이력서", "포트폴리오"]
     assert document_labels(["a", "b", "c"]) == ["이력서", "포트폴리오 1", "포트폴리오 2"]
     assert document_labels([]) == []
+
+
+def test_document_kind_from_file_name():
+    assert document_kind("윤재희_포트폴리오.pdf") == "포트폴리오"
+    assert document_kind("차유빈_resume_backend_portfolio.pdf") == "포트폴리오"
+    assert document_kind("문가람_자기소개서.pdf") == "자기소개서"
+    assert document_kind("Kim_cover_letter.pdf") == "자기소개서"
+    assert document_kind("문가람_경력기술서.pdf") == "경력기술서"
+    assert document_kind("윤재희_github.pdf") == "첨부 서류"  # 종류 낱말이 없으면
+
+
+def test_labels_use_recorded_kinds_and_number_duplicates():
+    assert document_labels(DRIVE, ["이력서", "자기소개서"]) == ["이력서", "자기소개서"]
+    refs = ["r", "a", "b", "c"]
+    assert document_labels(refs, ["이력서", "포트폴리오", "자기소개서", "포트폴리오"]) == [
+        "이력서", "포트폴리오 1", "자기소개서", "포트폴리오 2"]
+    # 종류 기록이 없는 예전 심사: 참조 이름으로 추정, 모르면 포트폴리오 (Drive ID)
+    assert document_labels(["C012.pdf", "C012_cover.pdf"]) == ["이력서", "자기소개서"]
+    assert document_labels(DRIVE) == ["이력서", "포트폴리오"]
+    assert document_labels(DRIVE, ["이력서"]) == ["이력서", "포트폴리오"]  # 길이가 안 맞으면 무시
+    assert cite(f"{DRIVE[1]} p.1, 지원 동기", DRIVE, ["이력서", "자기소개서"]) == ("자기소개서 p.1, 지원 동기", 1)
+
+
+def test_fact_counts_per_document():
+    facts = [{"doc": 0}, {"doc": 1}, {"doc": 0}, {"doc": None}]
+    assert fact_counts(facts, 2) == [2, 1]
+    assert fact_counts([], 0) == []
 
 
 def test_cite_drive_ids_and_file_names():

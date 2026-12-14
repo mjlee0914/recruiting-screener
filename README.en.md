@@ -253,9 +253,10 @@ A recruiting admin for the fictional company **Kantify** (Jinja2). Every number 
 | Jobs | Applicant counts per job and stage. Jobs without a rubric (frontend, data) show "rubric in preparation" |
 | Applicants per job | Stage tabs (all, screening, awaiting approval, published, rejected, needs attention), filters for AI recommendation, issues, missing evidence and injection warnings, and search. Usage guide at the top |
 | Drive inbox tab | Document bundles per applicant (resume, portfolio), upload time, state (waiting, started, late documents) and a link to the screening |
-| Review card | AI recommendation, tech lead and HR opinions with evidence locations ("resume p.1", "portfolio p.2"), issues, 3 interview questions, confirm, approve and publish to Notion |
+| Review card | AI recommendation, tech lead and HR opinions with evidence locations ("resume p.1", "portfolio p.2", "cover letter p.1"), the source document of each fact and evidence counts per document, issues, 3 interview questions, confirm, approve and publish to Notion |
 
 - **Names**: only the pages show Korean pseudonyms (chosen to carry weak gender cues). State, LLM prompts, traces and Notion keep only the `C-xxxx` code.
+- **Document types**: words in the file name tell the resume, portfolio, cover letter and career description apart. State keeps only the type word, never the file name.
 - **File names are never shown**: they often contain the applicant's real name, so the inbox tab lists only document types and links to the Drive folder.
 - **Recommendation colors**: pass green, conditional blue, hold red, reject dark red, unresolved purple. Until approved, it is always an "AI recommendation".
 

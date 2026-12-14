@@ -74,7 +74,7 @@
         <td>
           {% if r.dossier %}<span class="st {{ r.dossier.status }}">{{ status_labels[r.dossier.status] }}</span>
           {% else %}<span class="{{ 'bad' if e.state in ('invalid_form', 'extract_failed') else 'muted' }}">{{ r.label }}</span>{% endif %}
-          {% if e.late_documents %}<div class="warn">심사 시작 뒤 올라온 포트폴리오 {{ e.late_documents }}건은 반영하지 못함</div>{% endif %}
+          {% if e.late_documents %}<div class="warn">심사 시작 뒤 올라온 추가 서류 {{ e.late_documents }}건은 반영하지 못함</div>{% endif %}
         </td>
       </tr>
     {% endfor %}
@@ -120,7 +120,7 @@
     {% for d in dossiers %}
       <tr>
         <td class="num muted">{{ loop.index }}</td>
-        <td class="nw"><a class="alias" href="/candidates/{{ d.thread_id }}">{{ d.display_name }}</a><div class="muted">{{ d.candidate_alias }}{% if d.documents|length > 1 %} · 포트폴리오 있음{% endif %}</div></td>
+        <td class="nw"><a class="alias" href="/candidates/{{ d.thread_id }}">{{ d.display_name }}</a><div class="muted">{{ d.candidate_alias }}{% if d.documents|length > 1 %} · {{ d.documents[1:]|join(" · ") }} 함께 제출{% endif %}</div></td>
         <td class="nw">{{ d.applied_at|kst }}</td>
         <td class="nw">{% if d.ai_recommendation %}<span class="badge {{ d.ai_recommendation }}">{{ decision_labels[d.ai_recommendation] }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
         <td><span class="st {{ d.status }}">{{ status_labels[d.status] }}</span>{% if d.current_step and d.status == "running" %}<div class="muted">{{ d.current_step }}</div>{% endif %}</td>

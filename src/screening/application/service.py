@@ -11,6 +11,7 @@ from langgraph.types import Command
 
 from src.screening.application.documents import (
     document_labels,
+    fact_counts,
     label_citations,
     label_review,
 )
@@ -47,6 +48,7 @@ class ScreenCommand:
     desired_salary: int | None
     available_in_weeks: int | None
     application_source: str = "form"  # 'resume' = 지원서 없이 이력서에서 추출
+    document_kinds: list[str] | None = None  # resume_files와 같은 순서의 서류 종류 (접수함이 파일 이름에서 읽음)
 
 
 @dataclass
@@ -74,6 +76,7 @@ class ScreeningService:
         state = {
             "candidate_ref": cmd.candidate_alias,
             "resume_files": cmd.resume_files,
+            "document_kinds": cmd.document_kinds or [],
             "candidate_alias": cmd.candidate_alias,
             "target_role": cmd.target_role,
             "years_of_exp": cmd.declared_years_of_exp,
@@ -152,7 +155,9 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
     peer = v.get("peer_critique") or {}
     facts = v.get("resume_facts") or {}
     refs = v.get("resume_files") or []
-    cited_facts = label_citations(facts.get("facts"), refs)
+    kinds = v.get("document_kinds") or None
+    documents = document_labels(refs, kinds)
+    cited_facts = label_citations(facts.get("facts"), refs, kinds)
     return {
         "thread_id": thread_id,
         "candidate_alias": v.get("candidate_alias"),
@@ -168,15 +173,16 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
         "reconciliation_attempts": v.get("reconciliation_attempts", 0),
         "salary_position": (v.get("salary_check") or {}).get("position"),
         "salary_band_level": (v.get("salary_check") or {}).get("band_level"),
-        "tech_review": label_review(peer.get("tech") or v.get("tech_review"), refs),
-        "hr_review": label_review(peer.get("hr") or v.get("hr_review"), refs),
-        "documents": document_labels(refs),
+        "tech_review": label_review(peer.get("tech") or v.get("tech_review"), refs, kinds),
+        "hr_review": label_review(peer.get("hr") or v.get("hr_review"), refs, kinds),
+        "documents": documents,
+        "document_fact_counts": fact_counts(cited_facts, len(documents)),
         "facts": cited_facts,
         "portfolio_fact_count": sum((f["doc"] or 0) >= 1 for f in cited_facts),
         "missing": facts.get("missing", []),
         "injection_flag_count": len(facts.get("injection_flags", [])),
-        "conflicts": label_citations(conflicts, refs),
-        "open_issues": label_citations(open_issues(v), refs) if conflicts else [],
+        "conflicts": label_citations(conflicts, refs, kinds),
+        "open_issues": label_citations(open_issues(v), refs, kinds) if conflicts else [],
         "interview_questions": v.get("interview_questions", []),
         "notion_url": v.get("notion_url"),
         "errors": v.get("errors", []),

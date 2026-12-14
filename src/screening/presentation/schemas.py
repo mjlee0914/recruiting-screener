@@ -67,9 +67,10 @@ class DossierResponse(BaseModel):
     salary_band_level: str | None
     tech_review: dict | None
     hr_review: dict | None
-    documents: list[str] = []  # 제출 서류: ["이력서", "포트폴리오"]
+    documents: list[str] = []  # 제출 서류: ["이력서", "포트폴리오", "자기소개서"]
     facts: list[dict]
-    portfolio_fact_count: int = 0
+    portfolio_fact_count: int = 0  # 이력서가 아닌 추가 서류에서 찾은 근거 수
+    document_fact_counts: list[int] = []  # documents와 같은 순서의 서류별 근거 수
     missing: list[str]
     injection_flag_count: int
     conflicts: list[ConflictOut]
