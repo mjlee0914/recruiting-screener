@@ -8,6 +8,12 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
+<p align="center">
+  <img src="docs/demo.gif" alt="시연: 홈 → 공고별 지원자 목록 → 필터 → Drive 접수함 → 검토 카드" width="900" />
+  <br />
+  <sub>실제 Drive 폴더에 가상 이력서 13개(10명)를 올리고 실제 LLM으로 심사한 화면. 이름은 화면 전용 가명이다.</sub>
+</p>
+
 <div align="center">
   <h3 align="center">recruiting-agent</h3>
   <p align="center">
@@ -20,12 +26,6 @@
 > **데모(MVP) 단계다.** 심사 그래프, 사람 승인, Notion 발행, Drive 자동 접수, 화면까지 실제 연동으로 동작한다.
 > _(예정)_ 으로 표시한 부분(바깥 에이전트 루프·intake, Deep Agent 서류 검증, Langfuse 연결)은 아직 구현되지 않았다.
 > 모든 시연은 **합성(가상) 지원자 데이터**로 진행한다. 구현·검증 상세는 [docs/COMPLETION_REPORT.md](docs/COMPLETION_REPORT.md)에 있다.
-
-<p align="center">
-  <img src="docs/demo.gif" alt="시연: 홈 → 공고별 지원자 목록 → 필터 → Drive 접수함 → 검토 카드" width="900" />
-  <br />
-  <sub>실제 Drive 폴더에 가상 이력서 13개(10명)를 올리고 실제 LLM으로 심사한 화면. 이름은 화면 전용 가명이다.</sub>
-</p>
 
 <details>
   <summary>목차</summary>

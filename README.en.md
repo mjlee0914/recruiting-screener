@@ -8,6 +8,12 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
+<p align="center">
+  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → filters → Drive inbox → review card" width="900" />
+  <br />
+  <sub>13 fictional resumes (10 applicants) uploaded to a real Drive folder and screened with a real LLM. Names are display-only pseudonyms.</sub>
+</p>
+
 <div align="center">
   <h3 align="center">recruiting-agent</h3>
   <p align="center">
@@ -20,12 +26,6 @@
 > **Demo (MVP) stage.** The screening graph, human approval, Notion publishing, automatic Drive intake, and the web pages run with real integrations.
 > Parts marked _(planned)_ (outer agent loop and intake, Deep Agent document verification, Langfuse connection) are not implemented yet.
 > All demos use **synthetic (fictional) applicant data**. Implementation and test details are in [docs/COMPLETION_REPORT.md](docs/COMPLETION_REPORT.md) (Korean).
-
-<p align="center">
-  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → filters → Drive inbox → review card" width="900" />
-  <br />
-  <sub>13 fictional resumes (10 applicants) uploaded to a real Drive folder and screened with a real LLM. Names are display-only pseudonyms.</sub>
-</p>
 
 ## Quick start
 
@@ -149,7 +149,6 @@ to show that **new roles can be added with rubrics and reviewer prompts alone, w
 │ Evaluated 12/03 14:20 · rubric backend-engineer v3   │
 └──────────────────────────────────────────────────────┘
 ```
-
 
 ### Implementation flow
 
