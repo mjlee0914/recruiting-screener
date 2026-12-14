@@ -163,6 +163,8 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 
 ### 실제 같은 이력서로 Drive 전체 경로 점검 (2026-12-14, 실제 Drive · 실제 LLM · 연봉 MCP · Postgres)
 
+> 아래 결과는 표 형식이던 이전 버전 이력서로 낸 것이다. 포트폴리오형 양식으로 다시 만든 뒤에는 실제 Drive·LLM으로 **아직 다시 돌리지 않았다** (PDF 텍스트 추출·숨은 글씨 탐지·시나리오 핵심 문구만 로컬에서 확인).
+
 `scripts/synth/realistic.py`로 실제 지원서처럼 이름·생년월일·주소·학교·병역·연락처(가상)가 들어 있고 파일 이름도 제각각인
 가상 지원자 10명, PDF 13개를 만들어 새 Drive 폴더에 올렸습니다 (`윤재희_이력서.pdf`+`윤재희_포트폴리오.pdf`, `이력서_한지원.pdf`, `임도현 resume.pdf`,
 `문가람_경력기술서.pdf`+`문가람_자기소개서.pdf`, `Baek_Seunga_CV.pdf`, `남궁현_이력서_2026.pdf`, `권나은 이력서.pdf`(흰 글씨 1pt 인젝션), `차유빈_resume_backend.pdf`+`_portfolio.pdf` 등). 지원서 JSON은 없습니다.
@@ -222,7 +224,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
   - `tests/integration/`: `pg.py`(테스트 전용 DB), `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
 - 스크립트
   - `scripts/demo/state_flow.py`, `scripts/demo/run_real_llm.py`
-  - `scripts/synth/realistic.py` → `data/synthetic/realistic/*.pdf` (실제 같은 가상 이력서 10명)
+  - `scripts/synth/realistic.py` → `data/synthetic/realistic/*.pdf` (실제 같은 가상 이력서 10명, 파일 13개). 2026-12-14에 실제 개발자들이 쓰는 Notion 포트폴리오형 이력서의 **구성과 서술 방식만** 참고해 다시 만듦(이름·회사·학교·수치·링크는 모두 지어냄). 양식 변형 4종: Notion형(이모지 섹션, About me 주장, 프로젝트 소개 상자) · 영문 혼용형 · 무난한 포트폴리오형 · 경력기술서형. 사람마다 섹션 순서·날짜 형식·추가 섹션(병역·어학·발표 등)이 다름. 시나리오 의도와 파일 이름은 그대로
 - 설정·문서
   - `pyproject.toml` (pyyaml, pytest-asyncio 설정)
   - `docs/PROJECT_CONTEXT.md` (D14 보완, 체크리스트)
