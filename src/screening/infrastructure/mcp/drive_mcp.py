@@ -4,10 +4,12 @@
 텍스트로 바뀌면 글자 색·크기가 사라져 흰 글씨 인젝션(C008)을 탐지할 수 없다.
 원본을 받아 우리 pdf_parser로 직접 파싱한다.
 
-D8: 쓰는 도구는 읽기 전용(download_file_content, search_files)뿐이고, OAuth 범위도 drive.readonly.
+D8: 서류 검증(DriveMcpResumeSource)이 쓰는 도구는 읽기 전용(download_file_content)뿐이다.
 받은 바이트는 doc_verify 노드 안에서만 쓰이고 상태·체크포인트에 저장되지 않는다.
 
 DriveMcpInbox: 접수함 폴더를 search_files(parentId)로 훑어 새 이력서를 찾는다 (polling).
+화면 업로드만 쓰기 도구(create_file, 실패 정리용 trash_file)를 쓴다.
+OAuth 범위: drive.readonly(사람이 직접 올린 파일 읽기) + drive.file(이 앱이 만든 파일에만 쓰기).
 """
 import base64
 import binascii
@@ -20,10 +22,11 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from src.screening.domain.service.ports import InboxFile, ResumeFile
-from src.shared.core.exceptions import ResumeSourceError
+from src.shared.core.exceptions import InboxUploadError, PortError, ResumeSourceError
 from src.shared.infra.google_auth import GoogleTokenProvider
 
 DRIVE_MCP_URL = "https://drivemcp.googleapis.com/mcp/v1"
+PDF_MIME = "application/pdf"
 DRIVE_FILE_ID = re.compile(r"[A-Za-z0-9_-]{10,}")
 TOOL = "download_file_content"
 MAX_BYTES = 10 * 1024 * 1024  # 10MB
@@ -107,6 +110,29 @@ class DriveMcpInbox:
     async def read_application(self, file_id: str) -> dict:
         result = await call_drive_tool(self._tokens, self._url, self._timeout, TOOL, {"fileId": file_id})
         return decode_json(result)
+
+    async def upload_pdf(self, title: str, content: bytes) -> InboxFile:
+        args = {
+            "title": title,
+            "parentId": self._folder,
+            "base64Content": base64.b64encode(content).decode("ascii"),
+            "contentMimeType": PDF_MIME,
+            "disableConversionToGoogleType": True,  # PDF 그대로 (Google 문서로 바꾸지 않음)
+        }
+        try:
+            body = _payload(await call_drive_tool(self._tokens, self._url, self._timeout, "create_file", args))
+        except PortError as e:  # 쓰기 권한(drive.file) 없음도 여기로
+            raise InboxUploadError("drive upload failed") from e
+        if not body.get("id"):
+            raise InboxUploadError("drive upload returned no id")
+        return InboxFile(file_id=body["id"], title=body.get("title", title), mime_type=body.get("mimeType", PDF_MIME),
+                         created_at=_parse_time(body.get("createdTime")))
+
+    async def trash(self, file_id: str) -> None:
+        try:
+            await call_drive_tool(self._tokens, self._url, self._timeout, "trash_file", {"fileId": file_id})
+        except PortError as e:
+            raise InboxUploadError("drive trash failed") from e
 
 
 def _payload(result) -> dict:

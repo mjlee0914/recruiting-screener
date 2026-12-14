@@ -12,6 +12,7 @@ import httpx
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly"
+DRIVE_FILE = "https://www.googleapis.com/auth/drive.file"  # 이 앱이 만든 파일에만 쓰기 (화면 업로드)
 
 
 class GoogleAuthError(Exception):

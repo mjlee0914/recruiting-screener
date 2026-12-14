@@ -6,6 +6,7 @@
   <div>
     <h1>{{ job.title }}</h1>
     <p class="meta">Kantify · {{ job.department }} · {{ job.location }} · {{ job.work_type }} · {{ job.experience }} · 지원자 {{ total }}명</p>
+    {% if upload.uploaded %}<p class="note info" role="status">서류 {{ upload.uploaded }}개를 Drive 접수함에 올렸습니다. 확인되는 대로 심사가 시작됩니다.</p>{% endif %}
     {% if inbox %}
     <p class="inbox-line"><span class="live">Google Drive 접수함</span>
       자동 접수 중 · {% if inbox.checked %}마지막 확인 {{ inbox.checked }}{% else %}첫 확인을 기다리는 중{% endif %}
@@ -13,16 +14,30 @@
     {% endif %}
   </div>
   {% if job.ready %}
-  <details class="actions pop">
+  <details class="actions pop"{% if upload.error %} open{% endif %}>
     <summary class="btn secondary">직접 심사 시작</summary>
-    <form class="pop-body" method="post" action="/candidates">
-      <label for="sample" class="muted">합성 지원자</label>
-      <select id="sample" name="sample">
-        {% for s in samples %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
-      </select>
-      <label class="check"><input type="checkbox" name="omit_salary" value="true"> 희망 연봉 미제시로 지원</label>
-      <button type="submit">심사 시작</button>
-    </form>
+    <div class="pop-body{% if upload.enabled %} wide{% endif %}">
+      {% if upload.enabled %}
+      <form method="post" action="/jobs/{{ job.job_id }}/uploads" enctype="multipart/form-data">
+        <label for="up-resume">이력서 <span class="muted">PDF 1개, 필수</span></label>
+        <input id="up-resume" type="file" name="resume" accept="application/pdf,.pdf" required>
+        <label for="up-extras">추가 서류 <span class="muted">포트폴리오·자기소개서 등, {{ upload.max_extras }}개까지</span></label>
+        <input id="up-extras" type="file" name="extras" accept="application/pdf,.pdf" multiple>
+        <p class="hint">Google Drive 접수함에 올린 뒤 바로 심사를 시작합니다. 경력·희망 연봉은 이력서에서 읽습니다. 파일당 10MB까지.</p>
+        {% if upload.error %}<p class="note bad" role="alert">{{ upload.error }}</p>{% endif %}
+        <button type="submit">올리고 심사 시작</button>
+      </form>
+      <hr>
+      {% endif %}
+      <form method="post" action="/candidates">
+        <label for="sample" class="muted">{{ "합성 지원자로 시연" if upload.enabled else "합성 지원자" }}</label>
+        <select id="sample" name="sample">
+          {% for s in samples %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+        <label class="check"><input type="checkbox" name="omit_salary" value="true"> 희망 연봉 미제시로 지원</label>
+        <button type="submit"{% if upload.enabled %} class="secondary"{% endif %}>심사 시작</button>
+      </form>
+    </div>
   </details>
   {% endif %}
 </div>

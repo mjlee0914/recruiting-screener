@@ -11,10 +11,13 @@
   같은 지원자의 서류로 묶는다 (예: 윤재희_이력서.pdf + 윤재희_포트폴리오.pdf, C012.pdf + C012_portfolio.pdf).
   한 지원자의 파일이 나눠 올라와도 함께 읽도록, 묶음의 모든 파일이 settle_s초 동안 그대로일 때 시작한다.
   심사가 시작된 뒤 올라온 추가 서류는 따로 심사하지 않고(claim) 개수만 알린다.
+- 화면 업로드(submit_upload): 첨부 파일을 접수함 폴더에 올리고 바로 확인한다. 함께 올린 묶음은 다 올라온 것이
+  확실하므로 settle_s를 기다리지 않는다. 이후 처리(묶기·추출·심사 시작)는 Drive에 직접 올린 파일과 같다.
 - 로그에는 파일 이름·지원서 내용 대신 개수와 오류 코드만 남긴다.
 - 심사 결과는 사람이 승인하기 전까지 'AI 권고'다. polling은 시작만 자동이고 승인은 자동이 아니다.
 """
 import asyncio
+import contextlib
 import hashlib
 import logging
 import re
@@ -27,6 +30,11 @@ from pydantic import BaseModel, Field, ValidationError
 
 from src.screening.application.documents import RESUME, document_kind, document_labels
 from src.screening.application.service import ScreenCommand, ScreeningService
+from src.screening.application.uploads import (
+    UploadDocument,
+    new_upload_key,
+    upload_titles,
+)
 from src.screening.domain.repository.inbox_claim_repository import InboxClaimRepository
 from src.screening.domain.service.ports import (
     ApplicationExtractorPort,
@@ -39,6 +47,7 @@ logger = logging.getLogger(__name__)
 
 PDF = "application/pdf"
 MAX_EXTRACT_FAILURES = 3
+UPLOAD_POLL_DELAYS = (0.0, 2.0, 5.0, 10.0)  # 업로드 직후 Drive 검색에 안 잡히면 조금씩 기다렸다 다시 확인
 
 
 class ApplicationForm(BaseModel):
@@ -148,9 +157,57 @@ class DriveInboxPoller:
     _first_seen: dict[str, float] = field(default_factory=dict)  # file_id → 처음 본 시각(monotonic)
     _first_seen_at: dict[str, datetime] = field(default_factory=dict)  # file_id → 처음 본 시각(표시용)
     _failures: dict[str, int] = field(default_factory=dict)  # file_id → 추출 실패 횟수
+    _ready: set[str] = field(default_factory=set)  # 화면에서 묶음째 올린 파일: settle_s를 기다리지 않음
+    _lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # 주기 확인과 업로드 직후 확인이 겹치지 않게
+    _background: set[asyncio.Task] = field(default_factory=set)
+
+    # ── 화면 업로드 ──
+    async def submit_upload(self, docs: list[UploadDocument]) -> int:
+        """첨부 파일을 접수함에 올리고, 바로 확인을 예약한다. 올린 파일 수를 돌려준다.
+
+        중간에 실패하면 이미 올린 파일은 심사하지 않게 차지(claim)하고 휴지통으로 보낸 뒤 오류를 그대로 올린다.
+        (반쪽 묶음이 나중에 따로 심사되면 안 된다)
+        """
+        titles = upload_titles(docs, new_upload_key())
+        uploaded: list[str] = []
+        try:
+            for doc, title in zip(docs, titles, strict=True):
+                uploaded.append((await self.inbox.upload_pdf(title, doc.content)).file_id)
+        except PortError:
+            for file_id in uploaded:
+                await self.claims.claim(file_id, self.owner_id)
+                with contextlib.suppress(PortError):
+                    await self.inbox.trash(file_id)
+            logger.warning("inbox upload failed after %d/%d files", len(uploaded), len(docs))
+            raise
+        self._ready.update(uploaded)
+        task = asyncio.create_task(self._poll_until_seen(set(uploaded)))
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+        logger.info("inbox upload: files=%d", len(uploaded))
+        return len(uploaded)
+
+    async def _poll_until_seen(self, file_ids: set[str]) -> None:
+        for delay in UPLOAD_POLL_DELAYS:
+            await asyncio.sleep(delay)
+            try:
+                await self.poll_once()
+            except Exception as e:  # noqa: BLE001 — 실패해도 주기 확인이 이어서 처리한다
+                self._error(type(e).__name__)
+            if file_ids <= self._first_seen.keys():
+                return
+
+    async def aclose(self) -> None:
+        for task in list(self._background):
+            task.cancel()
+        await asyncio.gather(*self._background, return_exceptions=True)
 
     async def poll_once(self) -> list[str]:
         """한 번 훑고, 이번에 시작한 thread_id 목록을 돌려준다."""
+        async with self._lock:
+            return await self._poll()
+
+    async def _poll(self) -> list[str]:
         try:
             files = await self.inbox.list_files()
         except PortError as e:
@@ -189,7 +246,7 @@ class DriveInboxPoller:
                 thread_id = await self.claims.thread_for(main_id)
                 record("started" if thread_id else "processing", thread_id, late_docs)
                 continue
-            if any(now - self._first_seen[d.file_id] < self.settle_s for d in docs):
+            if any(now - self._first_seen[d.file_id] < self.settle_s and d.file_id not in self._ready for d in docs):
                 settling += 1  # 같은 지원자의 서류가 더 올라올 수 있어 잠시 기다린다
                 record("settling")
                 continue

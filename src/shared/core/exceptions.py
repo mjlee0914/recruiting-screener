@@ -11,6 +11,10 @@ class PortError(Exception):
     code = "PORT_ERROR"
 
 
+class InboxUploadError(PortError):
+    code = "INBOX_UPLOAD_ERROR"  # 화면에서 첨부한 파일을 Drive 접수함에 올리지 못함 (쓰기 권한 없음 포함)
+
+
 class ResumeSourceError(PortError):
     code = "RESUME_SOURCE_ERROR"  # Drive에서 파일을 못 읽음
 
@@ -28,6 +32,17 @@ class AppError(Exception):
     status_code = 400
     code = "BAD_REQUEST"
     message = "잘못된 요청입니다."
+
+
+class InvalidUpload(AppError):
+    """첨부 파일 검사 실패. code만 바꿔 쓴다 (파일 이름·내용은 넣지 않음)."""
+
+    code = "INVALID_UPLOAD"
+    message = "첨부 파일을 확인하세요."
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 class ThreadNotFound(AppError):

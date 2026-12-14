@@ -80,6 +80,7 @@ async def screening_runtime(settings: Settings, *, ports=None, llm=None, inbox=N
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+            await poller.aclose()  # 업로드 직후 확인 작업도 멈춘다
 
     if settings.database_url is None:
         service = make_service(InMemorySaver(), InMemoryThreadOwnerRepository())

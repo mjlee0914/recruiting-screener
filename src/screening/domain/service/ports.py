@@ -62,6 +62,14 @@ class ResumeInboxPort(Protocol):
         """지원서 JSON 내용 (D14: 지원서상 경력·희망 연봉·입사 가능 시점)."""
         ...
 
+    async def upload_pdf(self, title: str, content: bytes) -> InboxFile:
+        """화면에서 첨부한 PDF를 접수함 폴더에 올린다. 이후 처리는 Drive에 직접 올린 파일과 같다."""
+        ...
+
+    async def trash(self, file_id: str) -> None:
+        """업로드가 중간에 실패했을 때 이미 올린 파일을 휴지통으로 (이 앱이 만든 파일만)."""
+        ...
+
 
 # ── 연봉 밴드 비교 (Streamable HTTP MCP, D13) ──
 @dataclass(frozen=True)

@@ -1,10 +1,12 @@
 """Google OAuth 최초 로그인 (한 번만). refresh token을 .secrets/google_token.json에 저장한다.
 
 실행: uv run python scripts/google_oauth_login.py
-- 브라우저에서 Google 로그인 → 'Drive 파일 보기(읽기 전용)' 권한 허용
+- 브라우저에서 Google 로그인 → 두 권한 허용
+  · drive.readonly: 접수함에 사람이 직접 올린 이력서 읽기 (D8: 서류 검증은 읽기만)
+  · drive.file: 화면에서 첨부한 서류를 접수함에 올리기. 이 앱이 만든 파일에만 쓸 수 있다
+    (drive.file만으로는 사람이 직접 올린 파일을 읽을 수 없어 readonly를 함께 받는다)
 - 리디렉트 주소: http://127.0.0.1:8085/callback
   (웹 애플리케이션 클라이언트라면 Google Cloud 콘솔의 '승인된 리디렉션 URI'에 이 주소를 추가해야 한다)
-- 요청 권한은 drive.readonly 하나뿐 (D8: 서류 검증에는 읽기 전용만)
 """
 import base64
 import hashlib
@@ -22,7 +24,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.shared.core.config import REPO_ROOT, get_settings
-from src.shared.infra.google_auth import DRIVE_READONLY, TOKEN_URL
+from src.shared.infra.google_auth import DRIVE_FILE, DRIVE_READONLY, TOKEN_URL
 
 PORT = 8085
 REDIRECT_URI = f"http://127.0.0.1:{PORT}/callback"
@@ -41,7 +43,7 @@ def main() -> None:
         "client_id": s.google_cloud_client_id,
         "redirect_uri": REDIRECT_URI,
         "response_type": "code",
-        "scope": DRIVE_READONLY,
+        "scope": f"{DRIVE_READONLY} {DRIVE_FILE}",
         "access_type": "offline",  # refresh token 받기
         "prompt": "consent",
         "state": state,

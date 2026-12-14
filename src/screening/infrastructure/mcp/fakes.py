@@ -16,6 +16,7 @@ from src.screening.domain.service.ports import (
 )
 from src.shared.core.exceptions import (
     CardPublishError,
+    InboxUploadError,
     ResumeSourceError,
     SalaryBandError,
 )
@@ -84,12 +85,20 @@ class FakeCardPublisher:
 
 
 class FakeResumeInbox:
-    """접수함 대역. 테스트에서 add_pdf/add_form으로 '업로드'를 흉내 낸다."""
+    """접수함 대역. 테스트에서 add_pdf/add_form으로 '업로드'를 흉내 낸다.
 
-    def __init__(self):
+    upload_dir를 주면 화면 업로드(upload_pdf)를 그 폴더의 uploads/ 아래 파일로 저장한다.
+    FakeResumeSource(data_dir=upload_dir)가 같은 파일을 읽을 수 있다.
+    """
+
+    def __init__(self, upload_dir: Path | None = None):
         self.files: list[InboxFile] = []
         self.forms: dict[str, dict] = {}
         self.fail = False
+        self.upload_dir = upload_dir
+        self.fail_upload_after: int | None = None  # n번째 업로드부터 실패 (부분 실패 테스트)
+        self.uploads = 0
+        self.trashed: list[str] = []
 
     def add_pdf(self, file_id: str, title: str) -> None:
         self.files.append(InboxFile(file_id, title, "application/pdf"))
@@ -105,3 +114,19 @@ class FakeResumeInbox:
 
     async def read_application(self, file_id: str) -> dict:
         return self.forms[file_id]
+
+    async def upload_pdf(self, title: str, content: bytes) -> InboxFile:
+        if self.upload_dir is None or (self.fail_upload_after is not None and self.uploads >= self.fail_upload_after):
+            raise InboxUploadError("fake upload failure")
+        self.uploads += 1
+        file_id = f"uploads/{self.uploads}.pdf"
+        path = self.upload_dir / file_id
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        f = InboxFile(file_id, title, "application/pdf")
+        self.files.append(f)
+        return f
+
+    async def trash(self, file_id: str) -> None:
+        self.trashed.append(file_id)
+        self.files = [f for f in self.files if f.file_id != file_id]

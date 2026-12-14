@@ -12,8 +12,18 @@ from uuid import UUID
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from starlette.datastructures import (
+    UploadFile,  # request.form()이 돌려주는 타입 (fastapi.UploadFile의 부모)
+)
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.formparsers import MultiPartException
 
 from src.screening.application.service import ScreenCommand
+from src.screening.application.uploads import (
+    MAX_EXTRA_DOCUMENTS,
+    MAX_UPLOAD_BYTES,
+    build_documents,
+)
 from src.screening.presentation.dependencies import (
     USER_PATTERN,
     CurrentUser,
@@ -31,6 +41,7 @@ from src.screening.presentation.jobs import (
 )
 from src.screening.presentation.pseudonyms import assign_names
 from src.shared.core.config import get_settings
+from src.shared.core.exceptions import InvalidUpload, PortError
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")
 router = APIRouter(include_in_schema=False)
@@ -50,6 +61,13 @@ STATUS_LABELS = {
     "published": "발행됨",
     "rejected": "반려됨",
     "failed": "실패",
+}
+UPLOAD_ERRORS = {
+    "UPLOAD_EMPTY": "빈 파일이 있습니다. 파일을 다시 골라 주세요.",
+    "UPLOAD_TOO_LARGE": "10MB보다 큰 파일은 올릴 수 없습니다.",
+    "UPLOAD_NOT_PDF": "PDF 파일만 올릴 수 있습니다.",
+    "UPLOAD_TOO_MANY": f"추가 서류는 {MAX_EXTRA_DOCUMENTS}개까지 올릴 수 있습니다.",
+    "INBOX_UPLOAD_ERROR": "Google Drive 접수함에 올리지 못했습니다. 잠시 후 다시 시도하고, 계속 실패하면 Drive 쓰기 권한 연결을 확인하세요.",
 }
 SALARY_LABELS = {
     "below": "희망 연봉이 밴드 하단 미만",
@@ -160,6 +178,8 @@ async def job_detail(
     flag: str = "",
     q: Annotated[str, Query(max_length=40)] = "",
     view: str = "candidates",
+    uploaded: Annotated[int | None, Query(ge=1, le=MAX_EXTRA_DOCUMENTS + 1)] = None,
+    upload_error: str = "",
 ):
     job = JOBS_BY_ID.get(job_id)
     if job is None:
@@ -187,10 +207,55 @@ async def job_detail(
             },
             "samples": list(_synthetic_applications()) if job.ready else [],
             "inbox": _inbox_view(service, user, everyone) if job.ready else None,
+            "upload": {
+                "enabled": job.ready and _upload_poller(service, user) is not None,
+                "uploaded": uploaded,
+                "error": UPLOAD_ERRORS.get(upload_error),
+                "max_extras": MAX_EXTRA_DOCUMENTS,
+            },
             "view": "inbox" if view == "inbox" else "candidates",
             "auto_refresh": job.ready and (service.inbox_poller is not None or any(d["status"] == "running" for d in in_job)),
         },
     )
+
+
+def _upload_poller(service, user: str):
+    """화면 업로드는 Drive 접수함 소유자만 (자동 시작한 심사의 소유자가 접수함 소유자이기 때문)."""
+    poller = service.inbox_poller
+    return poller if poller is not None and poller.owner_id == user else None
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    return await file.read(MAX_UPLOAD_BYTES + 1)  # 한도 + 1바이트까지만 읽어 '너무 큼'을 알아낸다
+
+
+@router.post("/jobs/{job_id}/uploads")
+async def upload_documents(request: Request, job_id: str, user: CurrentUser, service: Service):
+    """첨부한 이력서(+추가 서류)를 Drive 접수함에 올린다. 심사 시작은 접수함 poller가 한다.
+
+    원래 파일 이름은 서류 종류를 알아내는 데만 쓰고 저장·표시하지 않는다. 오류 응답에도 넣지 않는다.
+    """
+    job = JOBS_BY_ID.get(job_id)
+    poller = _upload_poller(service, user)
+    if job is None or not job.ready or poller is None:
+        raise HTTPException(status_code=404, detail={"code": "UPLOAD_NOT_AVAILABLE", "message": "이 공고에는 파일을 올릴 수 없습니다."})
+    try:
+        # 폼을 직접 읽는다: 파일 수 한도를 파싱 단계에서 걸고, 빈 '추가 서류' 칸(이름 없는 빈 파트)을 걸러 내기 위해
+        try:
+            form = await request.form(max_files=MAX_EXTRA_DOCUMENTS + 2, max_fields=5)
+        except (MultiPartException, StarletteHTTPException) as e:
+            raise InvalidUpload("UPLOAD_TOO_MANY") from e
+        resume = form.get("resume")
+        if not isinstance(resume, UploadFile) or not resume.filename:
+            raise InvalidUpload("UPLOAD_EMPTY")
+        attached = [f for f in form.getlist("extras") if isinstance(f, UploadFile) and f.filename]
+        if len(attached) > MAX_EXTRA_DOCUMENTS:  # 읽기 전에 개수부터
+            raise InvalidUpload("UPLOAD_TOO_MANY")
+        docs = build_documents(await _read_upload(resume), [(f.filename, await _read_upload(f)) for f in attached])
+        count = await poller.submit_upload(docs)
+    except (InvalidUpload, PortError) as e:
+        return RedirectResponse(f"/jobs/{job_id}?upload_error={e.code}", status_code=303)
+    return RedirectResponse(f"/jobs/{job_id}?view=inbox&uploaded={count}", status_code=303)
 
 
 @router.get("/demo/login")
