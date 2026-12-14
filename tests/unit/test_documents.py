@@ -56,6 +56,15 @@ def test_cite_drive_ids_and_file_names():
     assert cite(None, LOCAL) == ("", None)
 
 
+def test_cite_location_that_names_two_documents():
+    """한 근거가 이력서와 포트폴리오를 함께 인용하면 두 ID 모두 서류 이름으로 바꾼다 (ID가 화면·API에 남지 않게)."""
+    text, doc = cite(f"{DRIVE[0]} p.1, 경력사항; {DRIVE[1]} p.1, 강점", DRIVE)
+    assert text == "이력서 p.1, 경력사항; 포트폴리오 p.1, 강점"
+    assert doc == 0  # 먼저 나온 서류
+    assert cite(f"{DRIVE[1]} p.2; {DRIVE[0]} p.1", DRIVE) == ("포트폴리오 p.2; 이력서 p.1", 1)
+    assert cite("C012.pdf p.1, C012_portfolio.pdf p.2", LOCAL) == ("이력서 p.1, 포트폴리오 p.2", 0)
+
+
 def test_label_citations_does_not_mutate_state():
     facts = [{"claim": "x", "evidence_quote": "q", "location": "C012_portfolio.pdf p.2"}]
     out = label_citations(facts, LOCAL)

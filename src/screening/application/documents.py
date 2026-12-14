@@ -52,15 +52,21 @@ def document_labels(refs: list[str], kinds: list[str] | None = None) -> list[str
 
 
 def cite(location: str | None, refs: list[str], kinds: list[str] | None = None) -> tuple[str, int | None]:
-    """location 속 파일 참조를 서류 이름으로 바꾸고, 몇 번째 서류인지 돌려준다 (모르면 None)."""
+    """location 속 파일 참조를 모두 서류 이름으로 바꾸고, 먼저 나온 서류의 번호를 돌려준다 (모르면 None).
+
+    한 근거가 '이력서 p.1; <포트폴리오 ID> p.1'처럼 서류 두 개를 인용할 수 있어서 하나만 바꾸면 안 된다.
+    """
     text = location or ""
     labels = document_labels(refs, kinds)
-    # 긴 참조부터: 'C012.pdf'가 'C012_portfolio.pdf' 안에서 먼저 잡히지 않게
+    # 1) 긴 참조부터 자리표시로 바꾼다: 짧은 이름이 긴 이름 안에서 먼저 잡히지 않게
     for i in sorted(range(len(refs)), key=lambda i: -len(refs[i])):
         for token in (refs[i], PurePosixPath(refs[i]).name):
-            if token and token in text:
-                return text.replace(token, labels[i], 1), i
-    return text, None
+            if token:
+                text = text.replace(token, f"\x00{i}\x00")
+    # 2) 자리표시가 나온 순서로 첫 서류를 정하고 서류 이름으로 바꾼다
+    order = [int(m) for m in re.findall(r"\x00(\d+)\x00", text)]
+    text = re.sub(r"\x00(\d+)\x00", lambda m: labels[int(m.group(1))], text)
+    return text, (order[0] if order else None)
 
 
 def label_citations(items: list[dict] | None, refs: list[str], kinds: list[str] | None = None) -> list[dict]:
