@@ -305,6 +305,9 @@ AI 채용 도구는 편향(Amazon, 2018), 공급사 책임 소송(Mobley v. Work
 
 계층형(DDD 스타일) 구조다. 의존성은 안쪽을 향한다: `presentation → application → domain ← infrastructure`.
 외부 서비스는 Port(Protocol) 뒤에 두고, `wiring/`에서 **fake 구현체 ↔ 실제 구현체**를 설정 하나로 바꾼다.
+심사 실행도 Port(`WorkflowPort`) 뒤에 있다. application은 심사가 LangGraph로 돈다는 것을 모르고, `infrastructure/langgraph/engine.py`가 LangGraph 스냅샷을 읽기 전용 값(`WorkflowSnapshot`)으로 바꿔 넘긴다.
+연봉 밴드 규칙의 주인은 연봉 밴드 서비스(`salary_mcp_server/bands.py`)이고, screening은 MCP로 결과만 받는다.
+이 규칙들은 `tests/unit/test_architecture.py`가 import를 읽어 검사하므로, 어기면 테스트가 실패한다.
 
 ```
 src/
@@ -312,14 +315,14 @@ src/
 ├── wiring/                 # 의존성 조립 (설정 스위치로 fake ↔ 실제)
 ├── shared/                 # config, 예외, 로거, DB, LLM, 관측(마스킹)
 ├── screening/
-│   ├── domain/             # 상태 스키마, reducer, 정책, Port
-│   ├── application/        # 유스케이스 서비스, Drive 접수함 polling
+│   ├── domain/             # 상태 스키마, reducer, 정책, Port (WorkflowPort 포함)
+│   ├── application/        # 유스케이스 서비스, Drive 접수함 polling (LangGraph를 모름)
 │   ├── infrastructure/
-│   │   ├── langgraph/      # 심사 그래프, 노드 (바깥 에이전트 루프는 예정)
+│   │   ├── langgraph/      # 심사 그래프, 노드, engine(WorkflowPort 구현) (바깥 에이전트 루프는 예정)
 │   │   ├── mcp/            # Drive · 연봉 밴드 · Notion (실제 + fake)
 │   │   └── prompts/        # 프롬프트 (지금은 로컬, Langfuse Prompt Registry는 예정)
 │   └── presentation/       # API 라우터, Pydantic 스키마, Jinja2 화면
-└── salary_mcp_server/      # 직접 만드는 Streamable HTTP MCP 서버 (가상 연봉 밴드)
+└── salary_mcp_server/      # 직접 만드는 Streamable HTTP MCP 서버 + 연봉 밴드 규칙(bands.py)
 tests/                      # 단위 · 그래프 시나리오 · 통합(Postgres는 테스트 전용 DB) 테스트
 data/synthetic/             # 합성 지원자 데이터
 ```

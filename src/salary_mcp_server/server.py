@@ -8,8 +8,7 @@ import logging
 
 from mcp.server.fastmcp import FastMCP
 
-from src.screening.domain.policies import classify_salary, find_band
-from src.screening.infrastructure.mcp.fakes import load_bands
+from src.salary_mcp_server.bands import classify, find_band, load_bands
 from src.shared.core.config import get_settings
 
 HOST, PORT = "127.0.0.1", 8765
@@ -25,7 +24,7 @@ def compare_salary_band(years_of_exp: float, desired_salary: int) -> dict:
     band = find_band(BANDS, years_of_exp)
     return {
         "band_level": band.level if band else None,
-        "position": classify_salary(band, desired_salary).value,
+        "position": classify(band, desired_salary),
     }
 
 

@@ -238,7 +238,7 @@ def test_cover_letter_is_labeled_as_its_own_kind():
         await service.wait(started[0])
         d = await service.get_dossier("alice", started[0])
         assert d["documents"] == ["이력서", "자기소개서"] and len(d["document_fact_counts"]) == 2
-        values = (await service.graph.aget_state({"configurable": {"thread_id": started[0]}})).values
+        values = (await service.workflow.snapshot(started[0])).values
         assert values["document_kinds"] == ["이력서", "자기소개서"]
         assert "문가람" not in str(values)
     run(t)

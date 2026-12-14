@@ -8,6 +8,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from src.screening.application.inbox_poller import DriveInboxPoller
 from src.screening.application.service import ScreeningService
 from src.screening.infrastructure.application_extractor import LlmApplicationExtractor
+from src.screening.infrastructure.langgraph.engine import LangGraphWorkflow
 from src.screening.infrastructure.langgraph.screening_graph import build_screening_graph
 from src.screening.infrastructure.repositories.inbox_claim import (
     InMemoryInboxClaimRepository,
@@ -51,7 +52,7 @@ async def screening_runtime(settings: Settings, *, ports=None, llm=None, inbox=N
             role_spec=role_spec,
             checkpointer=checkpointer,
         )
-        return ScreeningService(graph=graph, owners=owners, run_config=run_config)
+        return ScreeningService(workflow=LangGraphWorkflow(graph, run_config), owners=owners)
 
     @asynccontextmanager
     async def with_poller(service: ScreeningService, claims):

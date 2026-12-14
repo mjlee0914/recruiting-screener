@@ -89,7 +89,7 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 
 ## 3. 실제로 실행한 테스트와 결과
 
-`uv run pytest -q` → **114 passed** (2026-12-14), `ruff check src tests scripts/demo scripts/synth/realistic.py` 통과
+`uv run pytest -q` → **125 passed** (2026-12-14), `ruff check src tests scripts/demo scripts/synth/realistic.py` 통과
 - Drive 접수함 polling 테스트: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim
 - LLM 실패 테스트 (`tests/graph/test_llm_failures.py`): 사실 추출·검토·상호 검토·재검토 지시·면접 질문 각각 실패해도 그래프가 끝까지 감. PASS로 흘러가지 않음, 병렬 검토 둘 다 실패해도 충돌 없음, 일시 실패는 다음 라운드에서 회복, 오류 기록에 예외 메시지 없음, 상태에 enum 객체 없음
 - 통합 테스트의 Postgres는 개발 DB가 아니라 테스트 전용 DB(`screener_test`, 없으면 자동 생성). 실행 전후 개발 DB의 thread 수가 같음(35 → 35)을 확인
@@ -106,6 +106,7 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 | 재시작 후 복구 | `test_restart_recovery_with_postgres` | 통과: 앱 종료 → 새 앱에서 같은 thread 조회·승인, 다른 사용자 404 |
 | Notion 중복 방지 | `test_approval_publish.py` 5개 | 통과: 승인 전 0회, 반려 0회, 승인 1회, 재승인·과거 체크포인트 포크 후에도 1회 |
 | reducer 중복 | `test_state.py` 4개 + 미합의 시나리오의 키 중복 검사 | 통과 |
+| 계층 의존성 규칙 | `test_architecture.py` (src/ 전체 import를 AST로 검사), `test_service_workflow.py` (application을 LangGraph 없이 가짜 워크플로로 테스트) | 통과. 리팩터링 전 코드에 돌리면 `service.py`의 `langgraph` import와 연봉 서버의 `src.screening` import를 잡아냄 |
 | 트레이스 PII | `test_masking.py` 4개 (마스킹 함수 단위) | 통과. **실제 Langfuse 전송 페이로드 캡처는 안 함** |
 | 체크포인트 PII | 재시작 테스트에서 체크포인트 바이트에 `desired_salary` 키가 없음을 확인(양성 대조 포함) | 통과 |
 | 반사실 쌍 | `scripts/eval/counterfactual.py` (실제 LLM, 16명 × 3회 = 48건, 결과: `docs/eval/counterfactual.md`) | 8쌍 중 4쌍 분포 일치, 4쌍은 1회씩 흔들림. 같은 지원자 반복 편차와 같은 크기라 편향 근거로 보기 어려움. 아래 참고 |
@@ -194,7 +195,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 - 도메인
   - `src/screening/domain/`: `enums.py`, `state.py`, `policies.py`, `service/ports.py`, `repository/thread_owner_repository.py`, `repository/inbox_claim_repository.py`
 - 그래프
-  - `src/screening/infrastructure/langgraph/`: `screening_graph.py`, `schemas.py`, `fake_llm.py`
+  - `src/screening/infrastructure/langgraph/`: `screening_graph.py`, `engine.py`(WorkflowPort 구현), `schemas.py`, `fake_llm.py`
   - `nodes/`: `doc_verify`, `salary_check`, `reviews`, `supervisor_reconcile`, `build_card`, `approval_publish`, `routing`, `common`
 - 외부 연동
   - `src/screening/infrastructure/`
@@ -206,7 +207,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
     - `repositories/thread_owner.py`, `repositories/inbox_claim.py`
     - `mcp/drive_mcp.py`, `mcp/notion_mcp.py`
   - `src/shared/infra/google_auth.py`, `scripts/google_oauth_login.py`, `scripts/run_notion_mcp.sh`
-  - `src/salary_mcp_server/server.py`
+  - `src/salary_mcp_server/server.py`, `src/salary_mcp_server/bands.py`(연봉 밴드 규칙, screening에 의존하지 않음)
 - 앱
   - `src/main.py`
   - `src/wiring/__init__.py`, `src/wiring/screening.py`
@@ -216,7 +217,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
   - `src/shared/core/config.py`, `src/shared/core/exceptions.py`
   - `src/shared/infra/observability.py`
 - 테스트
-  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`
+  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`, `test_architecture.py`, `test_service_workflow.py`
   - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`, `test_llm_failures.py`
   - `tests/integration/`: `pg.py`(테스트 전용 DB), `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
 - 스크립트

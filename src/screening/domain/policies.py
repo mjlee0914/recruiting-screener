@@ -1,44 +1,10 @@
 """순수 규칙 (외부 연동 없음, 입력이 같으면 결과도 같음)."""
 import hashlib
-from dataclasses import dataclass
 from datetime import date
 
-from src.screening.domain.enums import IssueCode, SalaryPosition
+from src.screening.domain.enums import IssueCode
 
 MAX_RECONCILIATION_ATTEMPTS = 2  # 조정 2회 후에도 미합의면 쟁점을 명시하고 종료 (D5)
-
-
-@dataclass(frozen=True)
-class SalaryBand:
-    level: str
-    years_min: float
-    years_max: float
-    min: int  # 만원/년
-    max: int
-
-
-def find_band(bands: list[SalaryBand], years_of_exp: float) -> SalaryBand | None:
-    """연차에 맞는 밴드. 경계값(예: 2년)은 위 밴드로 본다: years_min <= 연차 < years_max.
-
-    가장 높은 밴드보다 연차가 많으면 가장 높은 밴드로 비교한다 (8년 이상도 L3 기준).
-    """
-    if not bands:
-        return None
-    for band in bands:
-        if band.years_min <= years_of_exp < band.years_max:
-            return band
-    top = max(bands, key=lambda b: b.years_max)
-    return top if years_of_exp >= top.years_max else None
-
-
-def classify_salary(band: SalaryBand | None, desired_salary: int) -> SalaryPosition:
-    if band is None:
-        return SalaryPosition.UNKNOWN
-    if desired_salary < band.min:
-        return SalaryPosition.BELOW
-    if desired_salary > band.max:
-        return SalaryPosition.ABOVE
-    return SalaryPosition.WITHIN
 
 
 def publish_idempotency_key(thread_id: str, candidate_ref: str) -> str:

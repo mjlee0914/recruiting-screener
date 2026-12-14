@@ -1,13 +1,12 @@
-"""유스케이스: 심사 시작 / dossier 조회 / 승인. presentation과 그래프 사이의 얇은 층.
+"""유스케이스: 심사 시작 / dossier 조회 / 승인. presentation과 워크플로 사이의 얇은 층.
 
 모든 조회·재개는 _ensure_owner를 먼저 통과해야 한다 (D15, IDOR 방지).
+심사가 LangGraph로 돈다는 것은 모른다. WorkflowPort와 WorkflowSnapshot만 쓴다.
 """
 import asyncio
 import logging
 import uuid
 from dataclasses import dataclass, field
-
-from langgraph.types import Command
 
 from src.screening.application.documents import (
     document_labels,
@@ -20,24 +19,11 @@ from src.screening.domain.repository.thread_owner_repository import (
     ThreadOwnerRepository,
     ThreadRecord,
 )
+from src.screening.domain.service.ports import WorkflowPort, WorkflowSnapshot
 from src.screening.domain.state import ScreeningContext
 from src.shared.core.exceptions import NotAwaitingApproval, ThreadNotFound
 
 logger = logging.getLogger(__name__)
-
-NODE_LABELS = {
-    "supervisor": "심사 진행 중",
-    "doc_verify": "서류 검증 중",
-    "salary_check": "처우 확인 중",
-    "tech_review": "교차 검토 중",
-    "hr_review": "교차 검토 중",
-    "peer_critique": "상호 검토 중",
-    "reconcile": "합의 조정 중",
-    "build_card": "검토 카드 작성 중",
-    "approval": "승인 대기",
-    "publish_notion": "Notion 발행 중",
-}
-
 
 @dataclass(frozen=True)
 class ScreenCommand:
@@ -53,15 +39,11 @@ class ScreenCommand:
 
 @dataclass
 class ScreeningService:
-    graph: object  # 컴파일된 LangGraph (checkpointer 포함)
+    workflow: WorkflowPort
     owners: ThreadOwnerRepository
-    run_config: dict = field(default_factory=dict)  # 예: Langfuse callbacks
     _tasks: dict[str, asyncio.Task] = field(default_factory=dict)
     _failed: dict[str, str] = field(default_factory=dict)  # thread_id → 오류 코드 (원문 아님)
     inbox_poller: object | None = None  # Drive 접수함 감시 (켜져 있을 때만). 화면에 상태 표시용
-
-    def _config(self, thread_id: str) -> dict:
-        return {**self.run_config, "configurable": {"thread_id": thread_id}}
 
     async def _ensure_owner(self, thread_id: str, user_id: str) -> ThreadRecord:
         record = await self.owners.get(thread_id)
@@ -89,7 +71,7 @@ class ScreeningService:
 
     async def _run(self, thread_id: str, state: dict, context: ScreeningContext) -> None:
         try:
-            await self.graph.ainvoke(state, self._config(thread_id), context=context)
+            await self.workflow.start(thread_id, state, context)
         except Exception as e:  # noqa: BLE001 — 원문 대신 예외 타입 이름만 기록
             self._failed[thread_id] = type(e).__name__
             logger.error("screening failed thread=%s error=%s", thread_id, type(e).__name__)
@@ -99,7 +81,7 @@ class ScreeningService:
     # ── GET /v1/candidate/{thread_id}/dossier ──
     async def get_dossier(self, user_id: str, thread_id: str) -> dict:
         record = await self._ensure_owner(thread_id, user_id)
-        snapshot = await self.graph.aget_state(self._config(thread_id))
+        snapshot = await self.workflow.snapshot(thread_id)
         dossier = build_dossier(thread_id, snapshot, self._failed.get(thread_id))
         dossier["applied_at"] = record.created_at.replace(microsecond=0)  # 접수(심사 요청) 시각 — 서버가 기록
         return dossier
@@ -116,12 +98,11 @@ class ScreeningService:
     # ── POST /v1/candidate/{thread_id}/approval ──
     async def approve(self, user_id: str, thread_id: str, answer: dict) -> dict:
         await self._ensure_owner(thread_id, user_id)
-        config = self._config(thread_id)
-        snapshot = await self.graph.aget_state(config)
-        if snapshot.next != ("approval",):  # 이미 승인했거나 아직 심사 중 → 이중 승인 방지
+        snapshot = await self.workflow.snapshot(thread_id)
+        if not snapshot.awaiting_approval:  # 이미 승인했거나 아직 심사 중 → 이중 승인 방지
             raise NotAwaitingApproval()
-        await self.graph.ainvoke(Command(resume=answer), config)
-        return build_dossier(thread_id, await self.graph.aget_state(config), None)
+        await self.workflow.resume_approval(thread_id, answer)
+        return build_dossier(thread_id, await self.workflow.snapshot(thread_id), None)
 
     async def wait(self, thread_id: str) -> None:
         """테스트용: 백그라운드 심사가 끝날 때까지 기다린다."""
@@ -130,12 +111,13 @@ class ScreeningService:
             await asyncio.gather(task, return_exceptions=True)
 
 
-def _status(values: dict, next_nodes: tuple, failed: str | None) -> str:
+def _status(snapshot: WorkflowSnapshot, failed: str | None) -> str:
+    values = snapshot.values
     if failed:
         return "failed"
-    if next_nodes == ("approval",):
+    if snapshot.awaiting_approval:
         return "awaiting_approval"
-    if next_nodes:
+    if snapshot.running:
         return "running"
     approval = values.get("approval") or {}
     if approval.get("action") == "reject":
@@ -147,10 +129,9 @@ def _status(values: dict, next_nodes: tuple, failed: str | None) -> str:
     return "running" if not values.get("final_decision") else "awaiting_approval"
 
 
-def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
+def build_dossier(thread_id: str, snapshot: WorkflowSnapshot, failed: str | None) -> dict:
     """화면·API용 요약. 모든 숫자는 상태에서 계산한다 (LLM이 화면 문구를 만들지 않음)."""
-    v = snapshot.values or {}
-    next_nodes = tuple(snapshot.next or ())
+    v = snapshot.values
     conflicts = v.get("conflict_reasons", [])
     peer = v.get("peer_critique") or {}
     facts = v.get("resume_facts") or {}
@@ -165,8 +146,8 @@ def build_dossier(thread_id: str, snapshot, failed: str | None) -> dict:
         "years_of_exp": v.get("years_of_exp"),
         "available_in_weeks": v.get("available_in_weeks"),
         "application_source": v.get("application_source", "form"),
-        "status": _status(v, next_nodes, failed),
-        "current_step": NODE_LABELS.get(next_nodes[0]) if next_nodes else None,
+        "status": _status(snapshot, failed),
+        "current_step": snapshot.step_label,
         "ai_recommendation": v.get("final_decision"),
         "approved_decision": (v.get("approval") or {}).get("decision"),
         "is_consensus": v.get("is_consensus"),

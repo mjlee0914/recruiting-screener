@@ -5,9 +5,9 @@
 """
 from pathlib import Path
 
-import yaml
-
-from src.screening.domain.policies import SalaryBand, classify_salary, find_band
+# 연봉 밴드 규칙은 연봉 밴드 서비스의 것. fake는 HTTP 대신 같은 프로세스에서 그 서비스를 부르는 어댑터다
+from src.salary_mcp_server.bands import SalaryBand, classify, find_band, load_bands  # noqa: F401 (load_bands: 호출부 호환)
+from src.screening.domain.enums import SalaryPosition
 from src.screening.domain.service.ports import (
     InboxFile,
     PublishedCard,
@@ -40,11 +40,6 @@ class FakeResumeSource:
 
 
 # ── 연봉 밴드 MCP 대역: 직무 YAML의 가상 밴드로 비교 ──
-def load_bands(role_spec_path: Path) -> list[SalaryBand]:
-    spec = yaml.safe_load(role_spec_path.read_text(encoding="utf-8"))
-    return [SalaryBand(**b) for b in spec["salary_bands"]["bands"]]
-
-
 class FakeSalaryBand:
     def __init__(self, bands: list[SalaryBand], fail: bool = False):
         self._bands = bands
@@ -58,7 +53,7 @@ class FakeSalaryBand:
         band = find_band(self._bands, years_of_exp)
         return SalaryComparison(
             band_level=band.level if band else None,
-            position=classify_salary(band, desired_salary),
+            position=SalaryPosition(classify(band, desired_salary)),
         )
 
 

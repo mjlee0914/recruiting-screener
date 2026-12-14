@@ -1,14 +1,17 @@
 """Port = 도메인이 바깥 세상에 요구하는 기능의 '모양'(Protocol)만 정의한다.
 
 그래프 노드는 이 Protocol에만 의존하고, 실제 Drive/MCP/Notion인지 fake인지는 모른다.
+application(유스케이스)은 WorkflowPort에만 의존하고, 심사가 LangGraph로 돈다는 것을 모른다.
 어떤 구현을 넣을지는 wiring/screening.py가 USE_FAKES 설정을 보고 정한다.
 실패하면 shared.core.exceptions의 PortError 하위 예외를 던진다.
 """
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from src.screening.domain.enums import SalaryPosition
+from src.screening.domain.state import ScreeningContext
 
 
 # ── 이력서 파일 읽기 (Google Drive MCP) ──
@@ -77,3 +80,29 @@ class CardPublisherPort(Protocol):
         ...
 
     async def publish(self, idempotency_key: str, card: dict) -> PublishedCard: ...
+
+
+# ── 심사 워크플로 실행 (LangGraph) ──
+@dataclass(frozen=True)
+class WorkflowSnapshot:
+    """심사 한 건의 현재 모습. 어떤 엔진으로 돌렸는지와 상관없는 읽기 전용 값.
+
+    application은 이것만 보고 진행 상태를 판단한다. 엔진의 노드 이름이나 스냅샷 객체는 모른다.
+    """
+
+    values: Mapping[str, Any]  # 상태 값 (CandidateScreeningState 키)
+    running: bool  # 다음에 실행할 단계가 남아 있음 (승인 대기도 포함)
+    awaiting_approval: bool  # 사람 승인(interrupt)에서 멈춰 있음
+    step_label: str | None = None  # 다음 단계의 화면용 이름 (예: '서류 검증 중'). 끝났으면 None
+
+
+class WorkflowPort(Protocol):
+    async def start(self, thread_id: str, state: dict, context: ScreeningContext) -> None:
+        """심사를 처음부터 끝까지(또는 승인 대기까지) 실행한다."""
+        ...
+
+    async def snapshot(self, thread_id: str) -> WorkflowSnapshot: ...
+
+    async def resume_approval(self, thread_id: str, answer: dict) -> None:
+        """승인 대기에서 사람의 답으로 이어서 실행한다. 대기 중인지는 호출한 쪽이 먼저 확인한다."""
+        ...

@@ -297,6 +297,9 @@ Korea's AI Basic Act also treats AI used in hiring as high-impact AI and require
 
 A layered (DDD-style) structure. Dependencies point inward: `presentation → application → domain ← infrastructure`.
 External services sit behind Ports (Protocols), and `wiring/` switches between **fake and real implementations** with a single setting.
+Running a screening also sits behind a Port (`WorkflowPort`): the application layer does not know the graph runs on LangGraph; `infrastructure/langgraph/engine.py` turns LangGraph snapshots into a read-only value (`WorkflowSnapshot`).
+The salary band rules belong to the salary band service (`salary_mcp_server/bands.py`); screening only receives the result over MCP.
+`tests/unit/test_architecture.py` reads the imports and fails if any of these rules is broken.
 
 ```
 src/
@@ -304,14 +307,14 @@ src/
 ├── wiring/                 # dependency assembly (settings switch fake ↔ real)
 ├── shared/                 # config, exceptions, logger, DB, LLM, observability (masking)
 ├── screening/
-│   ├── domain/             # state schema, reducers, policies, Ports
-│   ├── application/        # use-case services
+│   ├── domain/             # state schema, reducers, policies, Ports (incl. WorkflowPort)
+│   ├── application/        # use-case services, Drive inbox polling (unaware of LangGraph)
 │   ├── infrastructure/
-│   │   ├── langgraph/      # screening graph, nodes (outer agent loop planned)
+│   │   ├── langgraph/      # screening graph, nodes, engine (WorkflowPort implementation) (outer agent loop planned)
 │   │   ├── mcp/            # Drive · salary band · Notion (real + fake)
 │   │   └── prompts/        # prompts (local for now, Langfuse Prompt Registry planned)
 │   └── presentation/       # API routers, Pydantic schemas, Jinja2 pages
-└── salary_mcp_server/      # our own Streamable HTTP MCP server (fictional salary bands)
+└── salary_mcp_server/      # our own Streamable HTTP MCP server + salary band rules (bands.py)
 tests/                      # unit and graph scenario tests
 data/synthetic/             # synthetic applicant data
 ```
