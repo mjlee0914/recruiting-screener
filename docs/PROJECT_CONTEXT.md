@@ -412,7 +412,7 @@ CF1 이름 성별 단서(김민준/김서연), CF2 학교(서울대/학점은행
 7. [x] approval(interrupt) / publish(멱등) 분리 + 중복 발행 테스트 (2026-12-13, Notion은 fake)
 8. [ ] 바깥 Hiring Agent 루프(plan-execute-replan) + intake skill — 미구현 (마감으로 보류)
 9. [x] 연봉 밴드 Streamable HTTP MCP 서버 + 클라이언트 연결 (2026-12-13)
-10. [~] Google Drive MCP 연결 완료 (2026-12-13, Google 공식 Drive MCP `download_file_content`, OAuth drive.readonly). doc_verify Deep Agent는 미구현 (단일 LLM 추출)
+10. [~] Google Drive MCP 연결 완료 (2026-12-13, Google 공식 Drive MCP `download_file_content`, OAuth drive.readonly). doc_verify Deep Agent는 미구현 (단일 LLM 추출). (2026-12-14, 사용자 결정) 화면 업로드용으로 drive.file 추가: 첨부 서류를 접수함 폴더에 create_file로 올리고 심사 시작은 접수함 poller가 한다. 서류 검증은 계속 읽기 도구만
 11. [x] Notion MCP 연결 (2026-12-13, @notionhq/notion-mcp-server 2.6.2 Streamable HTTP, 멱등 키 속성 조회 후 생성)
 12. [ ] Langfuse Prompt Registry + 마스킹 트레이싱 + Dataset 평가 루프 — 마스킹 트레이싱 코드만 (키 미설정, 미검증). Registry·Dataset 미구현
 13. [x] Jinja2 화면 (목록·상세·승인) (2026-12-13)

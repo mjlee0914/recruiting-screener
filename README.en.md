@@ -9,9 +9,9 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → filters → Drive inbox → review card" width="900" />
+  <img src="docs/demo.gif" alt="Demo: home → applicants for a job → start screening by attaching files → Drive inbox → review card with Drive links" width="900" />
   <br />
-  <sub>13 fictional resumes (10 applicants) uploaded to a real Drive folder and screened with a real LLM. Names are display-only pseudonyms.</sub>
+  <sub>Fictional resumes in a real Drive folder plus applicants attached on the page, screened with a real LLM. Names are display-only pseudonyms.</sub>
 </p>
 
 <div align="center">
@@ -37,7 +37,7 @@ uv run uvicorn src.main:app           # run the app in fake mode (no DB or keys 
 ```
 
 Switch each external service to its real implementation with a setting:
-`LLM_BACKEND=openai` (model ID from `LLM_MODEL`), `RESUME_SOURCE=drive` (Google's Drive MCP, `drive.readonly`),
+`LLM_BACKEND=openai` (model ID from `LLM_MODEL`), `RESUME_SOURCE=drive` (Google's Drive MCP, `drive.readonly` + `drive.file` for in-app uploads),
 `SALARY_BACKEND=mcp` (our Streamable HTTP MCP server), `CARD_PUBLISHER=notion` (Notion's MCP server), `DATABASE_URL` (PostgreSQL checkpoints).
 
 **Automatic Drive intake**: with `RESUME_SOURCE=drive` and `DRIVE_INBOX_FOLDER_ID`, the app checks the folder every 60 seconds.
@@ -45,6 +45,10 @@ Uploading just a resume PDF starts screening; if a same-named application JSON e
 Files whose names match after removing words like "resume", "CV", "portfolio", "backend", a year or "v2" (e.g. `Jane_Doe_resume.pdf` + `Jane_Doe_portfolio.pdf`) are **grouped as one applicant** and screened once.
 The app waits 30 seconds so split uploads are read together; documents that arrive after screening starts are not screened separately and are flagged on the page.
 Only the start is automatic. Confirming the decision and publishing to Notion always need human approval.
+
+**Attach on the page**: under **Start screening** on a job page, attach a resume PDF and up to four extra documents. The app uploads them to the inbox folder and checks it right away.
+In Drive they are named with a random key and the document type only (`web1a2b3c4d_이력서.pdf`); the original file name is not kept.
+Writing to Drive needs the OAuth `drive.file` scope (write access to files this app creates). If you logged in with `drive.readonly` only, run `scripts/google_oauth_login.py` again.
 
 <details>
   <summary>Table of contents</summary>
@@ -131,7 +135,7 @@ to show that **new roles can be added with rubrics and reviewer prompts alone, w
 ## What it does
 
 1. **Set the criteria** — Say "I want to hire a backend developer" and it drafts a rubric with required and preferred qualifications and a salary band; the founder reviews, edits, and confirms it.
-2. **Extract facts and evidence from resumes** — From resume and portfolio PDFs collected in Google Drive, it separates *verified experience and achievements* from *information not in the documents*. Every fact carries its location in the source.
+2. **Extract facts and evidence from resumes** — From resume and portfolio PDFs dropped into the Google Drive inbox or attached on the page, it separates *verified experience and achievements* from *information not in the documents*. Every fact carries its location in the source.
 3. **Two independent reviews**
    - **Tech lead agent**: technical skills, project contributions, evidence of results
    - **HR agent**: required qualifications, expected salary vs. salary band, consistency of career dates, start date
@@ -253,13 +257,14 @@ A recruiting admin for the fictional company **Kantify** (Jinja2). Every number 
 | --- | --- |
 | Home | One status line (screening, errors, Drive inbox) and the **awaiting approval** table (no., applied at, job, AI recommendation, open issues) |
 | Jobs | Applicant counts per job and stage. Jobs without a rubric (frontend, data) show "rubric in preparation" |
-| Applicants per job | Stage tabs (all, screening, awaiting approval, published, rejected, needs attention), filters for AI recommendation, issues, missing evidence and injection warnings, and search. Usage guide at the top |
+| Applicants per job | Stage tabs (all, screening, awaiting approval, published, rejected, needs attention), filters for AI recommendation, issues, missing evidence and injection warnings, and search. Usage guide at the top. An **open resume** link per applicant. **Start screening** takes attached files, uploads them to the inbox and screens them right away |
 | Drive inbox tab | Document bundles per applicant (resume, portfolio), upload time, state (waiting, started, late documents) and a link to the screening |
-| Review card | AI recommendation, tech lead and HR opinions with evidence locations ("resume p.1", "portfolio p.2", "cover letter p.1"), the source document of each fact and evidence counts per document, issues, 3 interview questions, confirm, approve and publish to Notion |
+| Review card | AI recommendation, tech lead and HR opinions with evidence locations ("resume p.1", "portfolio p.2", "cover letter p.1"), the source document of each fact and evidence counts per document, issues, 3 interview questions, confirm, approve and publish to Notion. An **open resume in Google Drive** button at the top and a link per document under submitted documents |
 
 - **Names**: only the pages show Korean pseudonyms (chosen to carry weak gender cues). State, LLM prompts, traces and Notion keep only the `C-xxxx` code.
 - **Document types**: words in the file name tell the resume, portfolio, cover letter and career description apart. State keeps only the type word, never the file name.
-- **File names are never shown**: they often contain the applicant's real name, so the inbox tab lists only document types and links to the Drive folder.
+- **File names are never shown**: they often contain the applicant's real name, so pages list only document types.
+- **Originals open in Drive**: links point to the Drive preview, so files never pass through our server and Drive checks who may open them. Local synthetic files (fake mode) have no links.
 - **Recommendation colors**: pass green, conditional blue, hold red, reject dark red, unresolved purple. Until approved, it is always an "AI recommendation".
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -287,6 +292,7 @@ Korea's AI Basic Act also treats AI used in hiring as high-impact AI and require
 | No explanation      | Every judgment carries the source text and its location in the resume. No evidence means "cannot verify"            |
 | Automatic rejection | None. Until a human approves, the decision is only an "AI recommendation"                                           |
 | Prompt injection    | Hidden text is detected and flagged, the raw text is passed only as data, and the document agent gets read-only tools |
+| File upload         | The server checks count, size and the PDF header (`%PDF-`). Files go to Drive under a random key, and a half-uploaded batch is never screened |
 | Personal data       | Raw resumes, names, contact details, and expected salaries never go into traces, logs, or checkpoints               |
 | Unauthorized access | Server-generated UUID thread_id + an ownership check on every request                                               |
 | Duplicate publishing | Approval node separated from publishing node + idempotency key                                                     |
@@ -351,7 +357,7 @@ No real applicant data is used. Facts and ground-truth labels are defined first,
 **Verification scenarios**: normal consensus · consensus after conflict · no consensus after 2 rounds · insufficient PDF evidence · MCP failure · LLM failure · recovery after restart · no duplicate Notion publishing · no duplicates from the reducer · no personal data in traces
 
 **Results so far**: automated tests run on a fake LLM; Postgres tests use a separate test database. With the real LLM, C003 → conditional pass and C008 → hidden text detected, hold; the full Drive → LLM → salary MCP → Postgres → approval → Notion path was run for real.
-Across the 8 counterfactual pairs (real LLM, 3 runs each), 4 pairs had identical distributions and 4 differed by one run. The same candidate varies that much between repeated runs, so this is not evidence of bias; more runs per pair are needed to decide. No attribute cue words appeared in the outputs. A resume + portfolio upload (C012) to the real Drive inbox was screened as a single candidate. Trace masking is unit-tested only; sending to Langfuse is not verified.
+Across the 8 counterfactual pairs (real LLM, 3 runs each), 4 pairs had identical distributions and 4 differed by one run. The same candidate varies that much between repeated runs, so this is not evidence of bias; more runs per pair are needed to decide. No attribute cue words appeared in the outputs. A resume + portfolio upload (C012) to the real Drive inbox was screened as a single candidate, and the same pair attached through **Start screening** reached awaiting approval within a minute. Trace masking is unit-tested only; sending to Langfuse is not verified.
 
 ## Roadmap
 
@@ -367,6 +373,7 @@ Across the 8 counterfactual pairs (real LLM, 3 runs each), 4 pairs had identical
 - [x] Recruiting admin pages (home, jobs, filters, Drive inbox tab, display-only pseudonyms)
 - [x] Group portfolios and cover letters with the resume; label evidence locations by document type
 - [x] End-to-end Drive → screening check with 10 fictional applicants using real-world file names
+- [x] Drive links per applicant; attach documents on the page → upload to the inbox → automatic screening
 - [ ] Langfuse (masked tracing, Prompt Registry, Dataset evaluation)
 - [ ] Outer agent loop + rubric intake
 - [ ] Deep Agent document verification (sub-agents: career timeline, achievement evidence)

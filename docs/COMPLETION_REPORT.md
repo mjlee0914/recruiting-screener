@@ -18,6 +18,8 @@ docker run -d --name screener-postgres -e POSTGRES_USER=screener -e POSTGRES_PAS
 uv run python -m src.salary_mcp_server.server
 
 # 3) (Drive를 쓸 때) Google OAuth 최초 1회 로그인 → .secrets/google_token.json
+#    권한: drive.readonly(접수함 읽기) + drive.file(화면 업로드, 이 앱이 만든 파일에만 쓰기)
+#    예전에 drive.readonly만으로 로그인했다면 다시 실행해야 화면 업로드가 된다
 #    .env: GOOGLE_CLOUD_CLIENT_ID / GOOGLE_CLOUD_CLIENT_SECRET
 #    OAuth 클라이언트의 승인된 리디렉션 URI: http://127.0.0.1:8085/callback
 uv run python scripts/google_oauth_login.py
@@ -47,13 +49,14 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 - 지원서 JSON 필드: `declared_years_of_exp`(필수), `desired_salary`·`available_in_weeks`(선택), `candidate_alias`(선택, 영문·숫자만. 없으면 파일 ID 해시로 `D-xxxxxxxx`)
 - 시작만 자동입니다. 승인과 Notion 발행은 지금처럼 사람이 결정하고, 승인한 카드는 결정(합격·보류·불합격 권고)과 상관없이 모두 Notion에 남깁니다.
 - 목록 화면은 15초마다 새로 고쳐 진행 상태를 보여 주고, 입력 중일 때는 건너뜁니다.
+- **화면에서 첨부**: 공고 화면의 '직접 심사 시작'에서 이력서 PDF와 추가 서류(최대 4개)를 첨부하면 접수함 폴더에 올리고 바로 확인합니다. 접수함 소유자(`DRIVE_INBOX_OWNER`)로 로그인했을 때만 보입니다.
 
 ## 2. 구현한 기능
 
 | 과제 요구사항 | 구현 | 비고 |
 |---|---|---|
 | 1. StateGraph: Supervisor → 서류 검증 → 교차 검토 → 합의 → 발행 | `screening_graph.py`. supervisor가 허브, 라우팅은 코드(조건부 엣지, D5) | 발행 전 사람 승인 노드 포함 |
-| 2. 서류 검증 (Drive MCP), PDF 지시문은 데이터로만 | Google 공식 Drive MCP(`drivemcp.googleapis.com`, Streamable HTTP)의 읽기 전용 `download_file_content`로 PDF 원본을 받아 `pdf_parser.py`로 직접 파싱. 숨은 글씨(흰색·4pt 미만·페이지 밖)는 LLM 입력에서 빼고 위치만 `injection_flags`로 기록. 스캔본이면 LLM을 부르지 않음. OAuth 범위는 `drive.readonly`만 | Deep Agent 아님(아래 4장) |
+| 2. 서류 검증 (Drive MCP), PDF 지시문은 데이터로만 | Google 공식 Drive MCP(`drivemcp.googleapis.com`, Streamable HTTP)의 읽기 전용 `download_file_content`로 PDF 원본을 받아 `pdf_parser.py`로 직접 파싱. 숨은 글씨(흰색·4pt 미만·페이지 밖)는 LLM 입력에서 빼고 위치만 `injection_flags`로 기록. 스캔본이면 LLM을 부르지 않음. 서류 검증은 읽기 도구만 쓴다. OAuth 범위는 `drive.readonly` + 화면 업로드용 `drive.file`(이 앱이 만든 파일에만 쓰기) | Deep Agent 아님(아래 4장) |
 | 3. Streamable HTTP MCP 연봉 밴드 | `src/salary_mcp_server/server.py` + `McpSalaryBand` 클라이언트. 입력은 연차·희망 연봉, 출력은 밴드 레벨·위치뿐 | 노드에서 직접 호출(D13) |
 | 4. 실무 리드·HR 독립 검토 → 상호 검토 | `tech_review ∥ hr_review`(병렬, 서로 다른 키) → `peer_critique`(독립 결과는 보존) | 역할 밖 쟁점 코드는 코드가 버림 |
 | 5. 합의 노드, 2회 조정 후 미합의 종료 | `reconcile` + `after_reconcile`. 의견 차이는 `VERDICT_MISMATCH` 쟁점으로, 합의되면 같은 키로 '해결됨' 덮어쓰기 | |
@@ -86,11 +89,15 @@ RESUME_SOURCE=drive CARD_PUBLISHER=notion LLM_BACKEND=openai SALARY_BACKEND=mcp 
 - **포트폴리오 (2026-12-14)**: 접수함에서 파일 이름의 '이력서·경력기술서·포트폴리오·자기소개서·resume·CV·백엔드·연도·v2' 같은 단어를 뺀 나머지(사람 키)가 같으면 한 지원자로 묶어 한 번만 심사. 본문 서류는 '이력서/resume/CV'가 들어간 파일, 없으면 서류 종류 단어가 없는 파일. 나눠 올려도 함께 읽도록 30초 대기(`DRIVE_INBOX_SETTLE_S`), 심사 시작 뒤 올라온 서류는 따로 심사하지 않고 알림. 근거 위치는 화면·API에서 "이력서 p.1"/"포트폴리오 p.2"로 표시
 - **서류 종류 표시 (2026-12-14)**: 추가 서류를 모두 '포트폴리오'로 부르지 않고 파일 이름 낱말로 포트폴리오·자기소개서·경력기술서·첨부 서류를 구분. 상태에는 종류 낱말(`document_kinds`)만 저장. 검토 카드에 서류별 근거 수와 사실마다 출처 서류 표시, 목록에 '포트폴리오 · 자기소개서 함께 제출'
 - **Drive 접수함 보기**: 공고 화면의 "Drive 접수함" 탭에 지원자별 묶음(서류 종류·올라온 시각·상태·심사 링크)을 표시. 실제 이름이 들어 있을 수 있는 파일 이름은 보여 주지 않고, 원본은 Drive 폴더 링크로 엶
+- **Drive 원본 링크 (2026-12-14)**: `ResumeSourcePort.view_url()`. Drive 구현은 Drive 파일 ID 모양일 때만 미리보기 주소(`/file/d/{id}/view`)를 만들고, fake는 `None`. dossier에 `document_links`(`documents`와 같은 순서). 목록의 '이력서 열기', 검토 카드의 'Google Drive에서 이력서 열기' 버튼과 '제출 서류' 링크. 서버가 파일을 내려주지 않으므로 원문이 서버를 거치지 않고, 열람 권한은 Drive가 확인
+- **화면 업로드 (2026-12-14, 사용자 결정으로 OAuth `drive.file` 추가)**: `POST /jobs/{job_id}/uploads` → `application/uploads.py`가 개수(이력서 1 + 추가 4)·크기(10MB)·PDF 머리(`%PDF-`)를 검사 → `DriveInboxPoller.submit_upload`가 `create_file`로 접수함 폴더에 `web<무작위 8자>_<서류 종류>.pdf`로 올림(원래 파일 이름은 서류 종류를 알아내는 데만 쓰고 저장하지 않음) → 함께 올린 묶음은 settle 대기 없이 바로 확인(검색에 늦게 잡히면 0·2·5·10초 뒤 다시 확인). 중간에 실패하면 이미 올린 파일을 claim해 따로 심사되지 않게 하고 휴지통으로. 주기 확인과 겹치지 않게 `poll_once`에 lock. 서류 검증은 계속 읽기 도구만(D8)
 
 ## 3. 실제로 실행한 테스트와 결과
 
-`uv run pytest -q` → **125 passed** (2026-12-14), `ruff check src tests scripts/demo scripts/synth/realistic.py` 통과
+`uv run pytest -q` → **137 passed** (2026-12-14), `ruff check src tests scripts/demo scripts/synth/realistic.py` 통과
 - Drive 접수함 polling 테스트: 같은 파일 1회만, JSON 대기, 동시 poller, 파일 이름 가명 금지, 잘못된 JSON, Drive 실패, 앱 lifespan·화면, Postgres 원자적 claim
+- 화면 업로드 테스트 (`tests/unit/test_uploads.py`): 빈 파일·PDF 아님·10MB 초과·추가 서류 5개 이상·이력서 없음 거부(이때 Drive에 아무것도 안 올림), 파일 이름에 원래 이름 없음·같은 키끼리만 묶임, settle 없이 바로 심사, 중간 실패 시 claim + 휴지통, 빈 '추가 서류' 칸, 접수함 소유자가 아니면 404
+- Drive 링크 테스트: Drive 파일 ID 모양이 아니면 링크 없음(`javascript:`·경로 등), 서류 순서와 링크 순서 일치, 링크를 만들 때 파일을 읽지 않음, 상세·목록 화면에 `target="_blank" rel="noopener noreferrer"`
 - LLM 실패 테스트 (`tests/graph/test_llm_failures.py`): 사실 추출·검토·상호 검토·재검토 지시·면접 질문 각각 실패해도 그래프가 끝까지 감. PASS로 흘러가지 않음, 병렬 검토 둘 다 실패해도 충돌 없음, 일시 실패는 다음 라운드에서 회복, 오류 기록에 예외 메시지 없음, 상태에 enum 객체 없음
 - 통합 테스트의 Postgres는 개발 DB가 아니라 테스트 전용 DB(`screener_test`, 없으면 자동 생성). 실행 전후 개발 DB의 thread 수가 같음(35 → 35)을 확인
 - 이력서 추출 테스트: 경력 연수 계산(겹침·휴직·재직 중), 스캔본은 LLM 미호출, 잘못된 LLM 출력은 '확인 불가', 추출 시 H2 제외, 입사 시점 미제시면 H3 제외, 경력 미상이면 연봉 MCP 미호출, JSON 우선, 추출 실패 재시도·3회 후 중단 (2026-12-13, 로컬 Postgres 컨테이너 실행 상태). `ruff check src tests scripts/demo` 통과.
@@ -163,7 +170,7 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 
 ### 실제 같은 이력서로 Drive 전체 경로 점검 (2026-12-14, 실제 Drive · 실제 LLM · 연봉 MCP · Postgres)
 
-> 아래 결과는 표 형식이던 이전 버전 이력서로 낸 것이다. 포트폴리오형 양식으로 다시 만든 뒤에는 실제 Drive·LLM으로 **아직 다시 돌리지 않았다** (PDF 텍스트 추출·숨은 글씨 탐지·시나리오 핵심 문구만 로컬에서 확인).
+> 아래 '결과'까지는 표 형식이던 이전 버전 이력서로 낸 것이다. 포트폴리오형 양식으로 다시 만든 뒤의 재실행 결과는 그 아래 '포트폴리오형 재실행'에 있다.
 
 `scripts/synth/realistic.py`로 실제 지원서처럼 이름·생년월일·주소·학교·병역·연락처(가상)가 들어 있고 파일 이름도 제각각인
 가상 지원자 10명, PDF 13개를 만들어 새 Drive 폴더에 올렸습니다 (`윤재희_이력서.pdf`+`윤재희_포트폴리오.pdf`, `이력서_한지원.pdf`, `임도현 resume.pdf`,
@@ -178,7 +185,12 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
   - 보류 대부분은 루브릭 문구를 글자 그대로 적용한 결과입니다 (R2 "운영 중인 API", R3 "스키마 설계 **및** 쿼리 개선"을 이력서가 명시하지 않으면 확인 불가). 근거 없는 추측을 하지 않는다는 원칙과는 맞지만, 실제 사용에서는 보수적으로 느껴질 수 있습니다.
 - **실행마다 흔들림**: 1차와 2차에서 같은 이력서의 권고가 일부 달랐습니다 (예: 한지원·조민경 1차 조건부 → 2차 보류, 남궁현 1차 보류 → 2차 합격). 반사실 평가에서 본 반복 변동과 같은 현상입니다.
 - **알게 된 점**: ① 미해결 쟁점 수에 우대(P) 항목 미확인도 들어가 숫자가 커 보이던 문제(최대 10건)는 같은 날 고쳤습니다: 검토 노드가 루브릭의 `preferred` 목록을 보고 쟁점에 `preferred` 표시를 붙이고, '미해결 쟁점'은 필수·HR·시스템 쟁점만 셉니다. 우대 사항은 상세 화면과 Notion 카드에 '우대 사항 미확인 N건'으로 따로 보이고, 면접 질문은 핵심 쟁점이 3개보다 적을 때만 우대 사항을 씁니다. 이 기능 전에 심사한 지원자는 표시가 없어 예전처럼 모두 미해결 쟁점으로 셉니다. ② 자기소개서도 화면에서 '포트폴리오'로 표시되던 문제는 같은 날 고쳤습니다: 접수함이 파일 이름에서 서류 종류(포트폴리오·자기소개서·경력기술서·첨부 서류)만 읽어 상태의 `document_kinds`에 남기고, 화면은 그 종류로 표시합니다. 이 기능 전에 심사한 지원자는 종류 기록이 없어 예전처럼 '포트폴리오'로 보입니다. ③ 한 근거가 이력서와 포트폴리오를 함께 인용하면(`이력서 p.1; <포트폴리오 ID> p.1`) 두 번째 서류의 Drive 파일 ID가 dossier API에 그대로 남고, 화면에서는 '이력서'로 잘못 보이던 문제를 WALKTHROUGH를 쓰면서 발견해 고쳤습니다(`cite()`가 모든 서류 ID를 바꾸고, 먼저 나온 서류를 근거 서류로 표시). ④ 근거 인용(`evidence_quote`)이 실제 추출 사실에 있는지 확인하는 검사가 없습니다. 상호 검토에서 상대 검토문을 근거로 인용한 사례가 있었습니다(고치지 않음, [WALKTHROUGH](WALKTHROUGH.md) 참고).
-- 시연 GIF(`docs/demo.gif`)는 이 실행의 화면을 헤드리스 Chrome으로 찍은 것입니다.
+- **포트폴리오형 재실행 (2026-12-14, 새 Drive 폴더)**: 13개 파일이 **10명으로 정확히 묶임**, 오류 0, 이름·연락처 등 개인정보 노출 0. AI 권고 합격 1 · 조건부 3 · 보류 6.
+  - 합격: 남궁현(5.9년, 밴드 안) / 조건부: 윤재희(5.2년, 1회 조정, 이력서 9·포트폴리오 2 근거), 한지원(희망 연봉 미제시), 임도현(8.9년, 밴드 상단 초과)
+  - 보류: 조민경(4.5년, 휴직 제외 계산), 차유빈(5.4년, 겹친 기간 한 번만), 백승아, 문가람(경력기술서 + 자기소개서), 권나은(숨은 글씨 탐지), 서태윤(1.2년)
+  - 알게 된 점: 희망 연봉이 밴드 **하단보다 낮을 때도** H1('밴드 안에 있는가')이 쟁점으로 올라옴. 루브릭 문구를 글자 그대로 적용한 결과로, 문구를 바꿀지는 결정이 필요(고치지 않음)
+- **화면 업로드 실제 확인 (2026-12-14)**: 새 업로드 경로로 C012 이력서 + 포트폴리오를 보냄 → Drive 폴더에 `webe1f646fe_이력서.pdf`·`webe1f646fe_포트폴리오.pdf` 생성 → 한 지원자로 묶여 1분 안에 승인 대기(합격 권고, 이력서 4·포트폴리오 5 근거, 오류 0). Drive 링크 13개도 폴더의 실제 파일 ID·서류 종류와 모두 일치. 같은 날 17:16에 브라우저에서 첨부한 이력서 1개(`webb56cd618_이력서.pdf`)도 승인 대기까지 감(사용자가 직접 올린 것으로 보이며, 이 보고서 작성자가 낸 요청이 아님)
+- 시연 GIF(`docs/demo.gif`)는 이 Drive 폴더의 화면(10명 + 화면 업로드 2명 + 합성 지원자 C008)을 헤드리스 Chrome으로 찍은 것입니다. 첨부 장면은 DevTools 프로토콜로 파일만 고르고 제출하지 않았고, 다음 장면의 '서류 2개를 올렸습니다' 안내는 앞선 실제 업로드의 결과 화면 주소로 연 것입니다.
 
 ## 4. 아직 검증하지 못한 것 / 미구현
 
@@ -190,7 +202,8 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 | 바깥 Hiring Agent 루프(D3), intake·루브릭 승인(D9 ①, D22) | 미구현 | 심사 그래프(evaluate)만 존재 |
 | 인증 | 데모용 `X-User-Id` 헤더 / `demo_user` 쿠키. 실제 로그인 없음 | 운영 전 교체 필요 |
 | 백그라운드 실행 중 재시작 | 심사 도중 앱이 죽으면 그 thread는 '심사 중'으로 남음 (자동 재개 없음) | 승인 대기 이후의 복구만 검증 |
-| Drive 변경 감지 방식 | polling(기본 60초). Drive push 알림(Changes API watch)은 공개 HTTPS 주소가 필요해 데모에서는 안 씀 | 업로드 후 최대 1주기 지연 |
+| Drive 변경 감지 방식 | polling(기본 60초). Drive push 알림(Changes API watch)은 공개 HTTPS 주소가 필요해 데모에서는 안 씀 | Drive에 직접 올리면 최대 1주기 지연 (화면 업로드는 바로 확인) |
+| 화면 업로드의 예외 경로 | 중간 실패 시 claim + 휴지통 정리는 fake로만 확인. 업로드 직후 Drive 검색에 늦게 잡힐 때의 재확인(0·2·5·10초)은 실제로는 첫 확인에서 잡혀 실행되지 않음. 브라우저 첨부는 위 1건 기록만 있음(보고서 작성자의 확인은 curl) | 실패 시 화면에 오류 코드별 안내만 |
 
 ## 5. 변경 파일
 
@@ -213,13 +226,13 @@ LLM 결과는 실행마다 달라질 수 있습니다. 위 결과는 1회 관찰
 - 앱
   - `src/main.py`
   - `src/wiring/__init__.py`, `src/wiring/screening.py`
-  - `src/screening/application/service.py`, `src/screening/application/inbox_poller.py`
+  - `src/screening/application/service.py`, `src/screening/application/inbox_poller.py`, `src/screening/application/uploads.py`(화면 업로드 검사·파일 이름)
   - `src/screening/presentation/`: `schemas.py`, `dependencies.py`, `routers/v1/router.py`, `routers/web.py`, `jobs.py`(공고 목록·지원자 필터), `glossary.py`(용어 말풍선), `templates/*.html`(홈 → 채용 공고 → 공고별 지원자 → 검토 카드)
 - 공통
   - `src/shared/core/config.py`, `src/shared/core/exceptions.py`
   - `src/shared/infra/observability.py`
 - 테스트
-  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`, `test_architecture.py`, `test_service_workflow.py`
+  - `tests/unit/`: `test_state.py`, `test_fakes.py`, `test_masking.py`, `test_drive_mcp.py`, `test_notion_mcp.py`, `test_inbox_poller.py`, `test_architecture.py`, `test_service_workflow.py`, `test_uploads.py`, `test_jobs_pages.py`
   - `tests/graph/`: `test_screening_scenarios.py`, `test_approval_publish.py`, `test_llm_failures.py`
   - `tests/integration/`: `pg.py`(테스트 전용 DB), `test_api.py`, `test_salary_mcp.py`, `test_inbox_claim_pg.py`
 - 스크립트
